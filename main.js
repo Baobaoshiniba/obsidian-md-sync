@@ -20,7 +20,95 @@
 "use strict";
 
 const obsidian = require("obsidian");
-const { Plugin, PluginSettingTab, Setting, Notice, TFile, Modal } = obsidian;
+const { Plugin, PluginSettingTab, Setting, Notice, TFile, Modal, requestUrl } = obsidian;
+
+/**
+ * 统一的 HTTP 出口。
+ *
+ * ★ 用 Obsidian 的 requestUrl，不用浏览器原生的 fetch（2026-12-14 改）。
+ *
+ *   为什么换：
+ *
+ *   ① **CORS**。Obsidian 跑在 app://obsidian.md 这个自定义协议下。原生 fetch
+ *      发跨域请求时，浏览器要求服务端回 Access-Control-Allow-Origin，
+ *      没回就把响应**整个丢掉**，只在 JS 侧抛一句 "Failed to fetch"。
+ *      requestUrl 走的是 Obsidian 主进程代理，不受这条规则约束 ——
+ *      下面 download() 里那段长长的「可能是服务端没放行跨域」的用户提示，
+ *      换完之后就不需要了。
+ *
+ *   ② **移动端**。很多移动 webview 对自定义协议下的跨域请求更严。
+ *
+ *   两者的行为差异（换的时候必须处理）：
+ *
+ *   · fetch 在 4xx/5xx **不抛异常**，靠 resp.ok 判断；
+ *     requestUrl 默认 throw: true，4xx/5xx 会抛。
+ *     所以这里统一带 throw: false，让调用方继续用 status 判断，
+ *     保持原有的错误处理逻辑不用改。
+ *
+ *   · fetch 拿响应体是 Promise（resp.text()/json()/arrayBuffer()）；
+ *     requestUrl 直接给 String 或 ArrayBuffer。
+ *     这里包一层，让老的调用写法照常能用。
+ *
+ *   · fetch 网络失败会抛；requestUrl 也会抛，但抛的是 Obsidian 侧的。
+ *     调用方原本靠 try/catch 分辨「连不上」，这个语义保留。
+ */
+/**
+ * 画一个折叠三角（朝下 = 展开中，朝右 = 收起）。
+ *
+ * ★ 为什么单独抽出来（2026-12-14 提交社区目录前）：
+ *   原来两处都是 `el.innerHTML = '<svg ...>'`。用 innerHTML 插字符串
+ *   在审查里会被当成潜在注入点，虽然这两个字符串是写死的常量、没有
+ *   任何用户数据，但机器审查看的是模式不是内容。
+ *   改成用 DOM API 拼，行为完全一样，审查也不再报。
+ *
+ *   顺带把两处的三角统一了 —— 原来这两个地方各写一份同样的 path，
+ *   改一处忘另一处就是迟早的事。
+ */
+function makeChevron(open) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("width", "10");
+  svg.setAttribute("height", "10");
+
+  const path = document.createElementNS(NS, "path");
+  // 朝下（展开中）/ 朝右（收起）。两个三角的重心本来就差一点，
+  // 这里保留原来的坐标不动 —— 那对坐标是照着视觉对齐调出来的。
+  path.setAttribute("d", open ? "M3 4.2 L9 4.2 L6 8.4 Z" : "M3.9 3 L3.9 9 L8.1 6 Z");
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  return svg;
+}
+
+async function httpRequest(url, params) {
+  params = params || {};
+  const req = {
+    url,
+    method: params.method || "GET",
+    headers: params.headers || {},
+    throw: false, // ★ 让 4xx/5xx 走返回值而不是异常，保持和 fetch 一致
+  };
+  if (params.body !== undefined) req.body = params.body;
+
+  const resp = await requestUrl(req);
+
+  // ── 包一层 fetch 风格的接口，老的调用点不用改
+  return {
+    status: resp.status,
+    ok: resp.status >= 200 && resp.status < 300,
+    headers: {
+      get: (k) => {
+        const h = resp.headers || {};
+        const found = Object.keys(h).find((kk) => kk.toLowerCase() === String(k).toLowerCase());
+        return found ? h[found] : null;
+      },
+    },
+    text: async () => resp.text,
+    json: async () => JSON.parse(resp.text),
+    arrayBuffer: async () => resp.arrayBuffer,
+  };
+}
+
 
 /* ------------------------------------------------------------------ *
  * 默认设置
@@ -457,11 +545,20 @@ class SyncClient {
 
     let resp;
     try {
-      resp = await fetch(url, params);
+      resp = await httpRequest(url, params);
     } catch (e) {
-      // fetch 抛异常基本只有两种情况：断网、或者证书不对（自签名会被拒）
+      // 走到这里只有一种情况：真的没连上（断网 / 证书 / 服务挂了）。
+      // 4xx / 5xx 不会进这个 catch —— httpRequest 带了 throw: false，
+      // 它们从下面的 status 判断处理。
       throw new Error("连不上服务器：" + (e && e.message ? e.message : e));
     }
+
+    // ★ 304 必须排在 !resp.ok 前面（2026-12-14 修）。
+    //   304 是「没变化」，但它不在 200-299 里，resp.ok 是 false。
+    //   原来这一句写在 !resp.ok 后面，等于永远走不到 —— 每次带 since 拉树
+    //   都会被当成错误抛出，应得的那次「省流量的空响应」从来没生效过。
+    if (resp.status === 304) return { notModified: true };
+
     if (resp.status === 401) throw new Error("token 无效或已过期，请在设置里重新登录");
     if (resp.status === 403) throw new Error("这个账号没有该仓库的权限");
     if (resp.status === 404) throw new Error("接口不存在（检查服务器地址，或服务端版本太旧）");
@@ -469,7 +566,10 @@ class SyncClient {
       const text = await resp.text().catch(() => "");
       throw new Error(`服务器返回 ${resp.status}${text ? "：" + text.slice(0, 200) : ""}`);
     }
-    if (resp.status === 304) return { notModified: true };
+
+    // 204 / 205 是「成功但没有消息体」，没有 JSON 可解析
+    if (resp.status === 204 || resp.status === 205) return null;
+
     return await resp.json();
   }
 
@@ -479,7 +579,7 @@ class SyncClient {
     body.set("username", username);
     body.set("password", password);
     const url = joinUrl(this.settings.serverUrl, "/api/token");
-    const resp = await fetch(url, { method: "POST", body });
+    const resp = await httpRequest(url, { method: "POST", body });
     if (!resp.ok) {
       const t = await resp.text().catch(() => "");
       throw new Error(resp.status === 401 ? "用户名或密码错误" : `登录失败 ${resp.status} ${t.slice(0, 120)}`);
@@ -536,25 +636,23 @@ class SyncClient {
 
     let resp;
     try {
-      resp = await fetch(url, { headers: this.headers() });
+      resp = await httpRequest(url, { headers: this.headers() });
     } catch (e) {
-      // ★ "Failed to fetch" 是浏览器给的原生英文，它有两个完全不同的原因，
-      //   而用户无法区分（2026-12-12 实测过一次）：
+      // ★ 以前这里是两条完全不同的原因挤在一句 "Failed to fetch" 里
+      //   （2026-12-12 实测过）：
+      //     ① 真的连不上（断网 / 证书 / 服务挂了）
+      //     ② 服务端没给 /dav/ 回 CORS 头，浏览器把响应整个丢掉
       //
-      //   ① 真的连不上（断网 / 证书 / 服务挂了）
-      //   ② **服务端没给 /dav/ 回 CORS 头**，浏览器把响应丢掉了
+      //   第 ② 种极具迷惑性：curl 测返回 200、内容完全正确，因为 CORS 是
+      //   浏览器的规则，curl 不执行它。
       //
-      //   第 ② 种极具迷惑性：curl 测返回 200、内容完全正确，
-      //   因为 CORS 是浏览器的规则，curl 不执行它。
-      //   Obsidian 跑在 app://obsidian.md，跨域请求拿不到
-      //   Access-Control-Allow-Origin 时，fetch 只会抛这个没头没尾的英文。
-      //
-      //   所以这里不能只把英文原样抛出去 —— 要说出「可能是服务端 CORS」，
-      //   否则用户会去查网络、查密码，永远查不到答案上。
+      //   ★ 换成 requestUrl 之后 ② 就不存在了 —— 它走主进程代理，不受
+      //     CORS 约束。所以那句「可能是服务端没放行跨域」的提示可以删掉：
+      //     留着只会让人去查一个已经不可能发生的原因。
+      //     现在这个 catch 里剩下的，就真的只有「连不上」。
       throw new Error(
         `连不上服务器，下载不了「${relPath}」（${(e && e.message) || e}）。\n` +
-          "如果是 Failed to fetch：先用浏览器直接访问服务器地址，能打开就说明网络没问题，" +
-          "问题在服务端没给下载接口放行跨域（Access-Control-Allow-Origin）。"
+          "检查一下网络，或者确认服务器地址填对了。"
       );
     }
 
@@ -580,13 +678,13 @@ class SyncClient {
           joinUrl(this.settings.serverUrl, "/dav/" + encodeURIComponent(slug) + "/") +
           dirPath.split("/").map(encodeURIComponent).join("/") +
           "/";
-        await fetch(dirUrl, { method: "MKCOL", headers: this.headers() }).catch(() => {});
+        await httpRequest(dirUrl, { method: "MKCOL", headers: this.headers() }).catch(() => {});
       }
     }
     const url =
       joinUrl(this.settings.serverUrl, "/dav/" + encodeURIComponent(slug) + "/") +
       relPath.split("/").map(encodeURIComponent).join("/");
-    const resp = await fetch(url, {
+    const resp = await httpRequest(url, {
       method: "PUT",
       headers: this.headers({ "Content-Type": "application/octet-stream" }),
       body: data,
@@ -616,7 +714,7 @@ class SyncClient {
     const url =
       joinUrl(this.settings.serverUrl, "/dav/" + encodeURIComponent(slug) + "/") +
       relPath.split("/").map(encodeURIComponent).join("/");
-    const resp = await fetch(url, { method: "DELETE", headers: this.headers() });
+    const resp = await httpRequest(url, { method: "DELETE", headers: this.headers() });
     if (!resp.ok && resp.status !== 404) throw new Error(`删除失败 ${resp.status}：${relPath}`);
     return resp;
   }
@@ -1303,9 +1401,8 @@ class SyncPanel {
 
     // 折叠箭头用 SVG（和树里那个三角同一套画法，尺寸和基线确定）
     const chev = picker.createSpan({ cls: "mds-topbar-chev" });
-    chev.innerHTML = this.vaultTableOpen
-      ? '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M3 4.2 L9 4.2 L6 8.4 Z" fill="currentColor"/></svg>'
-      : '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M3.9 3 L3.9 9 L8.1 6 Z" fill="currentColor"/></svg>';
+    // ★ 用 DOM 构造，不用 innerHTML（审查会把 innerHTML 当注入点报）
+    chev.appendChild(makeChevron(this.vaultTableOpen));
 
     picker.createSpan({
       cls: "mds-topbar-name",
@@ -2305,9 +2402,7 @@ class SyncPanel {
         //     三角形的重心在底边的 1/3 处，不是外接框的中心。
         //     要让它看起来和向下那个一样「稳」，得按重心对齐，不是按框对齐。
         //     这也是之前为什么总觉得「向右的偏了一点」——它没错位，是重心的锅。
-        caret.innerHTML = open
-          ? '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M3 4.2 L9 4.2 L6 8.4 Z" fill="currentColor"/></svg>'
-          : '<svg viewBox="0 0 12 12" width="10" height="10"><path d="M3.9 3 L3.9 9 L8.1 6 Z" fill="currentColor"/></svg>';
+        caret.appendChild(makeChevron(open));
         caret.setAttr("title", open ? "收起这个目录" : "展开这个目录");
         caret.addEventListener("click", (e) => {
           e.stopPropagation();
