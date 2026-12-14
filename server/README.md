@@ -39,6 +39,21 @@ def plugin_install(request):
 path("guide/install/", views.plugin_install, name="plugin_install"),
 ```
 
+**3. `vaults/templates/vaults/base.html`** —— 左侧菜单栏入口
+
+挂在「接入教程」下面，平级，不折叠：
+
+```html
+<a class="side-link {% if u == 'plugin_install' %}active{% endif %}" href="{% url 'vaults:plugin_install' %}">
+  <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>插件安装</span></a>
+```
+
+图标用 `#i-download`（向下箭头 + 底座），和上面的 `#i-plug`（插头）分开：
+插头表示「怎么接」，箭头表示「下载安装」。两个都是 `<symbol>` 里现成的，不用新增。
+
+`u` 是从 `{% with u=request.resolver_match.url_name %}` 来的，
+`{% if u == 'plugin_install' %}` 这一句决定打开页面时左侧哪一项高亮。
+
 ## 发新版时改哪里
 
 三处，缺一个就会出错：
