@@ -1,0 +1,2306 @@
+/* MD 同步面板样式。
+   全部用 Obsidian 的主题变量（--text-normal / --background-*），
+   这样浅色、深色主题都不用另外写一套。 */
+
+/* ------------------------------------------------------------------ *
+ * 弹窗容器
+ *
+ * 默认的 Modal 是「窄、自适应高度」，适合确认框，不适合一个要翻几千行
+ * 的同步面板。
+ *
+ * ★ 尺寸从 760×82vh 放到 1180×88vh（2026-12 改）。
+ *   760 的时候两侧留白很多，而中间真正干活的区域被挤成一条：
+ *   目录名和右边的「N 个待传」之间空着几百像素，
+ *   文件名后面那排动作按钮又挤在一块。宽度不够不等于能装下更多信息，
+ *   只是把有用的东西挤到一起。
+ *
+ * ★ 用 min() 而不是单纯的 vh/vw：
+ *   大开屏上 88vh 会是两千多像素高，一行目录拉得跟表格似的，
+ *   眼睛从文件名移到右边计数要横穿半个屏。所以给个 1040 的上限。
+ * ------------------------------------------------------------------ */
+
+.modal.mds-modal {
+  width: min(1180px, 94vw);
+  max-width: 94vw;
+  height: min(88vh, 1040px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal.mds-modal .modal-content.mds-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 已经开着的时候再点图标，把它提到最前（不做动画，就是别被别的 Modal 盖住） */
+.modal.mds-modal-front {
+  z-index: 100;
+}
+
+.mds-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+/* ---------- 头部 ---------- */
+
+.mds-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* .mds-title 已删除（2026-12-14 晚）。
+ * 面板里不再写「MD 同步」标题 —— 弹窗外壳自己有一行（Obsidian Modal 的
+ * titleEl），里面再写一遍就是同一个名字出现两次。留着这条规则只会让
+ * 下次有人以为这个类还在用。 */
+
+/* ---------- 「内容要放到哪里」那一行 ----------
+ * 用户原话：「它应该是要显示我要把内容放到哪里，不然都怪怪的，
+ *           然后本地跟服务器对不上」。
+ * 只给一个下拉框不够 —— 下拉框回答的是「我在用哪个仓库」，
+ * 没回答「这次同步的方向是什么」。这一行把两头摆成
+ * 「这台电脑 ⟷ 服务器」的形状，箭头本身就在说这是双向的。 */
+.mds-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mds-target-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* 小标签「这台电脑」「服务器」：弱一点，不跟真内容抢注意力 */
+.mds-target-k {
+  color: var(--text-faint);
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+/* 真正的名字：这是用户唯一需要认准的两样东西 */
+.mds-target-v {
+  color: var(--text-normal);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 仓库名给它一点强调色 —— 这是「内容去哪儿」的答案 */
+.mds-target-vault {
+  color: var(--interactive-accent);
+}
+
+/* 数量徽标：仓库里现在有多少个。
+ * ★ 为什么单独给它一个底：这一行里其他字都是「名字」，只有它是「体量」。
+ *   名字可以扫一眼过，体量是决定「我要不要往这儿倒」的关键数字，
+ *   得让人停下来看一眼。 */
+.mds-target-n {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 空仓库：这不是「0」而是「什么都没有」。用告警色，因为这时点同步
+ * 等于整份拷贝过去，是这一屏里最需要人停顿一秒的情况。 */
+.mds-target-n-empty {
+  background: var(--status-warning-surface, var(--background-modifier-border));
+  color: var(--status-warning, var(--color-orange, #e8a33d));
+  font-weight: 500;
+}
+
+/* 会往本地写多少个：一个小下箭头 + 数字，提示「这部分是进来的」 */
+.mds-target-down {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  color: var(--color-blue, #6f8cff);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.mds-target-arrow {
+  color: var(--text-faint);
+  font-size: 13px;
+  flex: 0 0 auto;
+  cursor: help;
+}
+
+/* ★ 箭头现在是个真按钮：点击切换「以哪边为准」（2026-12）。
+   光把 cursor 改成 pointer 不够 —— 它夹在两个文字块中间，
+   长得太像装饰，没人会想到能点。给它一个常驻的浅底和圆角，
+   视觉上就成了「一个可以按的东西」，而且不用等到 hover 才发现。
+   ★ 宽度固定住，避免 ⟷ / ← / → 三个字符宽度不同导致这一行左右跳动。
+     CJK 字体下这三个符号宽度不一致，不锁宽会在切换时抖。 */
+.mds-target-arrow-btn {
+  cursor: pointer;
+  padding: 0 6px;
+  min-width: 22px;
+  height: 19px;
+  line-height: 17px;
+  text-align: center;
+  border-radius: 4px;
+  /* ★ 底色不能用 --background-modifier-border：这一行本身就在
+     --background-secondary 上，border 色和它几乎同亮度，
+     第一版截出来那个按钮等于隐形，只有一个孤零零的箭头浮着 ——
+     那样没人知道它能点。改用 accented 的浅色调，明确是「一块东西」。 */
+  background: var(--background-modifier-hover, var(--background-modifier-border));
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  font-size: 12px;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.mds-target-arrow-btn:hover {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.mds-target-arrow-btn:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+/* ★ 箭头旁边那两个字（2026-12 加）。
+   原因是用户看不懂那个 ‹⟷› 能点 —— 一对箭头符号长得像装饰。
+   补字之后它才成为一个「看得出来是开关」的开关。
+   字号比箭头小一点、颜色用 text-muted：让它像标签而不像正文，
+   但 pointer + hover 变色说明它也是按钮。 */
+.mds-target-arrowword {
+  cursor: pointer;
+  margin-left: -2px;
+  padding: 0 4px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 19px;
+  user-select: none;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.mds-target-arrowword:hover {
+  color: var(--interactive-accent);
+}
+
+.mds-target-arrowword:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+/* 只读仓库：必须显眼。不然勾了一堆、点同步才发现传不上去 */
+/* 未绑定时显示「会落到哪个目录」—— 这条信息在点同步前必须看得到，
+   所以要读到，不能做成 hover 才出现的东西 */
+.mds-target-drop {
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: 8px;
+  /* 用交互色而不是灰字：这条是「拉下来会放到哪」，
+     属于点同步之前必须知道的信息，不是补充说明。
+     灰字在这行里太容易被跳过。 */
+  background: var(--background-modifier-border);
+  color: var(--text-normal);
+  font-size: 11px;
+  font-family: var(--font-monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 0;
+  cursor: help;
+}
+
+.mds-target-ro {
+  /* ★ 去掉了 margin-left:auto（2026-12-14 深夜）。
+     这个元素是「只读」「里面有 xxx/」「仓库列表未加载」这几句提示，
+     它们是对前面那个数字的补充说明，应该跟在数字后面。
+     auto 把它顶到了右边，中间隔着一段白——
+     「533 个」和「只读，不会改服务器」看起来像两件不相干的事。 */
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--status-warning-surface, var(--background-modifier-border));
+  color: var(--status-warning, var(--color-orange, #e8a33d));
+  font-size: 11px;
+  font-weight: 500;
+  flex: 0 0 auto;
+}
+
+.mds-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  /* ★ 这一行绝不能横向溢出（2026-12）：
+     溢出时浏览器不会报错，只是把最右边的东西推到屏幕外 ——
+     用户看到的是「下拉框拖得老长、按钮跑到中间」，像布局坏了。
+     加 min-width: 0 让内部可收缩元素真的能收缩到内容宽度以下。 */
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+/* 行内的按钮永远不被压缩：它是动作，不是可伸缩的信息区 */
+.mds-row > .mds-btn {
+  flex: 0 0 auto;
+}
+
+.mds-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+/* ---------- 「本地目录」选择器 ---------- */
+
+/* ★ 为什么用 flex 容器包一层、而不是直接把 select 塞进 .mds-row（2026-12）：
+   .mds-select 是 flex: 1 1 auto，两个下拉放同一行会平分宽度。
+   仓库名一般短（「工作笔记」），本地路径长（utm/MCSP1163 软件测试），
+   平分就是让长的那个被截、短的那个浪费。这里给两个 ratio 不同的 flex 值，
+   让仓库名拿 1 份、本地目录拿 1.6 份，路径能基本显示全。
+   ★ 容器本身也是 flex: 1，所以它会和「拉取清单」按钮抢空间时优先让位给按钮 ——
+   按钮是动作，两个下拉只是设定，被压的是下拉。 */
+/* ★ 两个下拉怎么分宽度（2026-12 调整）：
+   第一版让本地目录拿 1.6 份、仓库拿 1 份，结果在 1180px 下
+   仓库下拉被压成一条、名字只显示得下几个字 —— 那是主控，
+   不该是这行里最窄的东西。
+   现实中的长度关系是：仓库名短（「工作笔记」「软件测试」），
+   本地路径长（utm/MCSP1163 软件测试）。所以给本地目录 1.4 份、
+   仓库 1 份，并且给仓库一个 min-width 兜底，
+   保证它能显示下四五个汉字，不至于一进来就被截成省略号。 */
+.mds-rootpick {
+  flex: 1.4 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mds-row > .mds-select {
+  flex: 1 1 0;
+  min-width: 130px;
+}
+
+.mds-rootpick-k {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 窄屏（侧边栏面板）下「本地目录」这四个字可以省，把位置让给下拉本身 ——
+   标签没了还有 title 兜着，下拉被挤没了就真的没法选了 */
+@media (max-width: 560px) {
+  .mds-rootpick-k {
+    display: none;
+  }
+}
+
+.mds-select-root {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+
+/* ★ 绑定按钮（2026-12 加）：它看着像一个下拉框，但点开是弹窗。
+   外形沿用 .mds-select 的框，只补两点：文字左对齐、右侧加个小三角，
+   让「点开会有更多」这件事一眼可见。 */
+.mds-rootpick-btn {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 18px;
+  position: relative;
+  cursor: pointer;
+}
+
+.mds-rootpick-btn::after {
+  content: "▾";
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.mds-rootpick-btn:hover {
+  border-color: var(--interactive-accent);
+}
+
+/* 配置里记的目录不见了：给个警示色，但不至于像错误那么重 */
+.mds-rootpick-bad .mds-rootpick-btn {
+  border-color: var(--text-error, #f05a5a);
+  color: var(--text-error, #f05a5a);
+}
+
+/* ---------- 目录树选择器（FolderPickerModal）---------- */
+
+.mds-folderpick-modal {
+  /* 弹窗宽度靠这个撑开：默认 Modal 只有 560px，
+     树形路径深了会被压得换行 */
+  min-width: min(520px, 88vw);
+}
+
+.mds-fp-search {
+  margin-bottom: 8px;
+}
+
+.mds-fp-input {
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.mds-fp-quick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mds-fp-qbtn {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+  box-shadow: none;
+  height: auto;
+  line-height: 1.6;
+}
+
+.mds-fp-qbtn:hover {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+/* 当前选中的那一项：实心强调色，一眼能认出来 */
+.mds-fp-qbtn.is-current {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.mds-fp-list {
+  /* 树可能很深，给一个上限高度，超出滚动 ——
+     不限制高度的话 1300 个目录全展开会把弹窗撑到屏幕外 */
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+
+.mds-fp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-right: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.mds-fp-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mds-fp-row.is-current {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+/* 折叠箭头：宽度固定，这样有没有子目录的行左右都能对齐 */
+.mds-fp-arrow {
+  flex: 0 0 auto;
+  width: 14px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.mds-fp-arrow:hover {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-border);
+}
+
+/* 没有子目录的行：留个空占位，不显示也不可点 */
+.mds-fp-arrow-none {
+  cursor: default;
+  pointer-events: none;
+}
+
+.mds-fp-arrow-none:hover {
+  background: transparent;
+}
+
+.mds-fp-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+
+/* 搜索结果里的父级路径：淡色，让末级目录名跳出来 */
+.mds-fp-parent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* 子目录数量：淡色小字，靠右 */
+.mds-fp-count {
+  flex: 0 0 auto;
+  margin-left: 3px;
+  font-size: 10px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 搜索结果用扁平样式，不需要缩进 */
+.mds-fp-row-flat {
+  padding-left: 6px;
+}
+
+.mds-fp-empty,
+.mds-fp-more {
+  padding: 10px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ---------- 按钮 ---------- */
+
+.mds-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mds-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mds-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mds-btn-primary {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.mds-btn-primary:hover {
+  background: var(--interactive-accent-hover);
+}
+
+/* 底部「开始同步」是整屏唯一的主要动作，给它足够的重量。
+ * ★ width 从 100% 去掉（2026-12-14 晚）：横跨 1180px 的紫色长条又笨又抢，
+ *   而且把左边的状态说明挤得没地方。现在宽度由后面的
+ *   `.mds-btn.mds-btn-big` 给（min 168 / max 260），按钮固定在右下。 */
+.mds-btn-big {
+  height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mds-tag {
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--background-secondary-alt);
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.mds-tag.mds-up {
+  color: var(--color-green, #3ecf8e);
+}
+
+.mds-tag.mds-down {
+  color: var(--color-blue, #6f8cff);
+}
+
+.mds-tag.mds-conflict {
+  color: var(--color-red, #f05a5a);
+  font-weight: 600;
+}
+
+.mds-tag.mds-del {
+  color: var(--color-red, #f05a5a);
+}
+
+/* ---------- 树 ---------- */
+
+.mds-tree {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 80px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  padding: 4px 0;
+}
+
+.mds-dir,
+.mds-file {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 8px;
+  /* 22 → 26：右边按钮从 20px 图标换成文字，行要跟着长高，否则挤在一起 */
+  line-height: 26px;
+  min-height: 26px;
+  /* ★ 这里原来写的是 white-space: nowrap，2026-12 去掉。
+     nowrap 会让**每个** flex 子项的 min-content 宽度等于它整段文字的宽度，
+     于是整行都是「不可收缩」的：名字不让、状态词不让、按钮也不让。
+     宽度不够的时候它们不报错，而是互相盖住 —— 截图里冲突行的
+     「两边都改过，要你选留哪边」就直接压在「用电脑上的」上面。
+     改成只给需要单行的元素各自加 nowrap（名字、状态词、按钮），
+     行本身允许收缩，谁超长谁打省略号。 */
+}
+
+.mds-dir:hover,
+.mds-file:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mds-caret {
+  /* ★ 从「12px 宽的文字」改成「12px 见方的图标槽」（2026-12）：
+     原来放的是 ▸ / ▾ 字符，中文字体下这两个字符字宽和基线都不同，
+     框成 12px 之后一个偏上一个偏下、一个大一个小，一级二级看着像两套图标。
+     现在里面是 SVG，槽位固定、内容居中，形状换了位置也不动。 */
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mds-caret:hover {
+  color: var(--text-normal);
+}
+
+/* SVG 自己别抢空间，尺寸由 width/height 属性定 */
+.mds-caret svg {
+  display: block;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
+.mds-dir > input[type="checkbox"],
+.mds-file > input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 0;
+  cursor: pointer;
+}
+
+.mds-name {
+  /* ★ 从 1 1 auto 改成 0 1 auto（2026-12）：
+     窗口加宽到 1180 之后，名字用 flex-grow 把自己的边界一路撑到右边按钮跟前，
+     结果「未命名.base」和「传上去」之间横着六百多像素空白 ——
+     一行里的信息被拆成左右两个孤岛，眼睛读一行要跳两次。
+     现在名字按内容取宽（超长打省略号），剩下的空档交给下面那条 ::after 垫，
+     名字、状态词、按钮就成了紧凑的一组，整体靠左。 */
+  flex: 0 1 auto;
+  min-width: 0;
+  /* 名字不设百分比上限：右边的状态词负责吸收剩余空间，
+     名字真长到撞上它的时候，自然会被挤掉并打省略号 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 行本身不再设 nowrap，这里单独补上 —— 名字必须单行显示，
+     超长靠上面的 ellipsis 收尾 */
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+
+/* 目录名别无限撑开。
+   ★ 窗口拉到 1180 宽之后，一个叫 `_agent` 的目录名后面会跟着上千像素空白，
+     右边的「5 个待传」被推到最远 —— 视线要在同一行上横穿整个窗口才连得起来。
+     给名字一个上限，超了打省略号（完整路径本来就在 title 里）。
+     然后下面用 ::after 垫一层可伸缩的空白，把计数组顶到右边。 */
+.mds-dir .mds-name {
+  flex: 0 1 auto;
+  /* 42% 是为了配合旧的"计数贴右"布局留的。现在计数紧跟名字，
+     名字只需要一个"别把计数挤没"的上限，给到 300px 就够。 */
+  max-width: 300px;
+  font-weight: 500;
+}
+
+/* ★ 计数组不再推到行尾（2026-12-14 晚，这是"丑"的一大来源）。
+ *
+ *   原来这里有个 ::after { flex: 1 1 auto; order: 5 }，作用是吃掉剩余空间、
+ *   把「已选 N 个」顶到行最右边。当时的理由写在注释里：
+ *   「窗口拉到 1180 宽之后，目录名后面跟着上千像素空白，计数被推到最远，
+ *     视线要横穿整个窗口才连得起来」—— 所以他们把它推到右边去「对齐」。
+ *
+ *   这个判断是错的。推到右边并没有消除横穿，只是把空白从「名字右边」
+ *   挪到了「名字和计数之间」，而且更糟：每行的计数都贴右，
+ *   可每行的名字长度不同，于是所有行的空白宽度都不一样，
+ *   一列看下来像散开的。截图里就是这样：名字一列贴左、药丸一列贴右，
+ *   中间一列深浅不一的空洞。
+ *
+ *   正确做法是让计数**紧跟名字**。行与行之间靠顺序对齐（都是
+ *   「名字 + 已选 + 待传 + 待收」同一个次序），眼睛顺着第一列往下扫
+ *   就能读完，不用左右跳。空出来的右侧就让它空着 —— 空白集中在
+ *   一侧，比散在中间好看得多。 */
+.mds-dir .mds-dircount {
+  /* 保持在正常文档流里，紧跟名字，不再 order: 6 顶到右边 */
+  order: 0;
+}
+
+.mds-dircount {
+  flex: 0 0 auto;
+  font-size: 10px;
+  margin-left: 6px;
+  /* 行级 nowrap 去掉了，计数自己补上 */
+  white-space: nowrap;
+}
+
+/* ★ 计数必须紧跟在名字后面（2026-12-14 晚）。
+ *   原来 .mds-name 是 flex:0 1 auto —— 内容多短就多短，本来该留白；
+ *   可名字一短，后面的计数就被推到行尾去了，撑满整行。
+ *   截图里那一排「_agent …………………… 已选 5 个」就是它：
+ *   名字贴左、计数贴右，中间半屏空白，眼睛读一行要跳两次。
+ *
+ *   修法给名字一个"长到一定程度就停"的弹性：
+ *   名字可以涨，但涨到 260px 封顶，剩下的空白落在计数右边 ——
+ *   计数于是紧跟着名字，成一组。 */
+.mds-tree .mds-dir > .mds-name,
+.mds-tree .mds-file > .mds-name {
+  /* 用 max-width 而不是 flex-basis：
+     flex-basis:260px 会让名字「至少」占 260px，短名字也撑出一片空白；
+     max-width 只在名字真的长到 260 时才封顶，短的按内容取宽。 */
+  max-width: 300px;
+}
+
+.mds-dircount-up {
+  color: var(--color-green, #3ecf8e);
+}
+
+.mds-dircount-down {
+  color: var(--color-blue, #6f8cff);
+}
+
+.mds-dircount-del {
+  color: var(--color-red, #f05a5a);
+}
+
+.mds-dircount-conf {
+  color: var(--color-orange, #e8a33d);
+  font-weight: 600;
+}
+
+/* 已选数量：勾完目录后唯一看得见的回应，给它实心底色 */
+.mds-dircount-sel {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+  border-radius: 8px;
+  padding: 0 5px;
+  font-weight: 600;
+}
+
+/* ---------- 顶部总结：这一屏到底在干什么 ---------- */
+
+.mds-summary {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  line-height: 1.7;
+}
+
+.mds-sum-line {
+  color: var(--text-normal);
+  font-size: 12px;
+}
+
+/* 数字比周围大一号：一眼看到「有多少」，而不是先读完整句 */
+.mds-sum-n {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 1px;
+}
+
+.mds-sum-up {
+  color: var(--color-green, #3ecf8e);
+}
+
+.mds-sum-down {
+  color: var(--color-blue, #6f8cff);
+}
+
+.mds-sum-del {
+  color: var(--color-red, #f05a5a);
+}
+
+.mds-sum-conf {
+  color: var(--color-orange, #e8a33d);
+}
+
+.mds-sum-idle {
+  color: var(--text-muted);
+}
+
+.mds-sum-hint {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* ---------- 「这次不是同步，是倒库」的红色横幅 ---------- */
+
+/* ★ 为什么给红色边框 + 浅底，而不是只加一行灰字（2026-12）：
+   灰字在这个面板里到处都是（底部统计、每行的状态词），
+   一条灰字混在一堆灰字里等于没说。这个提示要拦的是一次
+   可能灌进四千个文件的误操作，重量必须和后果相称：
+   边框 + 底色 + 标题，让人在扫视时就不得不撞上它。
+   用 --text-error 而不是硬编码 #f00，主题切换时不会变成刺眼的死红。 */
+.mds-warn {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--text-error, #f05a5a);
+  border-left-width: 3px;
+  border-radius: 6px;
+  /* 底色用 color-mix 从 --text-error 兑出来，而不是写死 rgba：
+     深色主题下 rgba 红会糊成一片脏褐（实测 #362A2A），浅色主题下又太淡。
+     拿主题错误色兑 12% 透明，两边都自然。 */
+  background: color-mix(in srgb, var(--text-error, #f05a5a) 12%, transparent);
+}
+
+/* ★ 为什么标题色要跟 --text-normal 混一道（2026-12 实测）：
+   直接拿 --text-error (#f05a5a) 当 12px 正文色，在深色主题的警告底色上
+   对比度只有 3.83:1，低于小字要求的 4.5:1 —— 截图里「4045」看着发闷正是这原因。
+   往 --text-normal 混 40% 之后：深色主题下 --text-normal 是浅灰，
+   结果被提到 #E88E8F（实测 5.43:1）；浅色主题下 --text-normal 是深灰，
+   结果只会让红更实、不会变粉。同一行代码，两个主题各自正确，
+   所以不写死 #ff8a8a —— 那在浅色主题上会糊成一片看不清的粉。 */
+.mds-warn-title {
+  color: color-mix(in srgb, var(--text-error, #f05a5a) 60%, var(--text-normal, #dcddde));
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+
+.mds-warn-body {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-normal);
+}
+
+.mds-warn-line {
+  margin: 0;
+}
+
+/* 数字比正文重：这句话的全部说服力都在那几个数上。
+   颜色和标题同一套混色，理由同上（实测 5.7:1）。 */
+.mds-warn-n {
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text-error, #f05a5a) 55%, var(--text-normal, #dcddde));
+  padding: 0 2px;
+}
+
+/* 「不会删东西」是唯一的安慰，压一档色，不和警告抢注意力 */
+.mds-warn-ok {
+  color: var(--text-muted);
+}
+
+.mds-warn-verdict {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-normal);
+}
+
+/* 「右上那个绿色的数字就是这件事本身」—— 这句是解释性的，
+   压到次要色，别和下面两句「该继续还是该切回去」抢位置 */
+.mds-warn-verdict-note {
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+/* ---------- 每行的动作按钮（文字，不是图标） ---------- */
+
+.mds-seg {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 3px;
+  /* ★ 按钮组沿右侧同一条竖线排（margin-left:auto 把它顶到最右）。
+     原来状态词长度不一样（「只在电脑上，服务器还没有」比「两边一样」长得多），
+     按钮被推来推去，扫视的时候眼睛找不到落点。
+     保留 12px 最小间距，免得极窄窗口下按钮贴上状态词。 */
+  margin-left: 12px;
+  /* 平时淡一点，鼠标进来才全亮 —— 一屏几千行全是按钮会很吵 */
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+
+.mds-file:hover .mds-seg,
+.mds-seg .mds-act.on {
+  opacity: 1;
+}
+
+.mds-act {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mds-act:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* 选中态：主动作用实心，次动作（不动/删除）只描边 */
+.mds-act.on {
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+.mds-act.mds-act-up.on {
+  background: var(--color-green, #3ecf8e);
+  border-color: var(--color-green, #3ecf8e);
+  color: #08210f;
+}
+
+.mds-act.mds-act-down.on {
+  background: var(--color-blue, #6f8cff);
+  border-color: var(--color-blue, #6f8cff);
+  color: #06122b;
+}
+
+.mds-act.mds-act-skip.on {
+  background: var(--background-modifier-border);
+  border-color: var(--text-faint);
+  color: var(--text-normal);
+}
+
+/* 删除：平时灰，选中才红。红色在这里不是装饰 ——
+   面板上只有这一个按钮会让人丢东西。 */
+.mds-act.mds-act-del {
+  margin-left: 4px;
+}
+
+.mds-act.mds-act-del:hover {
+  color: var(--color-red, #f05a5a);
+  border-color: var(--color-red, #f05a5a);
+}
+
+.mds-act.mds-act-del.on {
+  background: var(--color-red, #f05a5a);
+  border-color: var(--color-red, #f05a5a);
+  color: #2b0606;
+}
+
+.mds-act.mds-act-off {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 后缀徽标：一行里 md / canvas / pdf / png 混着，光看名字分不清 */
+.mds-ext {
+  flex: 0 0 auto;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary-alt);
+  color: var(--text-faint);
+  font-family: var(--font-monospace);
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* 少数几类给点颜色 —— 只染最常打交道的，全染等于全不染 */
+.mds-ext-md {
+  color: var(--color-blue, #6f8cff);
+  border-color: color-mix(in srgb, var(--color-blue, #6f8cff) 40%, transparent);
+}
+
+.mds-ext-canvas,
+.mds-ext-base {
+  color: var(--color-purple, #b58cff);
+  border-color: color-mix(in srgb, var(--color-purple, #b58cff) 40%, transparent);
+}
+
+.mds-ext-pdf {
+  color: var(--color-red, #f05a5a);
+  border-color: color-mix(in srgb, var(--color-red, #f05a5a) 40%, transparent);
+}
+
+.mds-ext-png,
+.mds-ext-jpg,
+.mds-ext-jpeg,
+.mds-ext-gif,
+.mds-ext-webp,
+.mds-ext-svg {
+  color: var(--color-green, #3ecf8e);
+  border-color: color-mix(in srgb, var(--color-green, #3ecf8e) 40%, transparent);
+}
+
+/* 体积：只在 200KB 以上的行出现，平时不占位 */
+.mds-size {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-family: var(--font-monospace);
+  margin-left: 2px;
+}
+
+/* 兜底：被筛选规则挡掉了多少文件 */
+.mds-skipped {
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ---------- 每行的状态词 ---------- */
+
+.mds-state-word {
+  /* ★ 固定一个宽度槽（2026-12-14 深夜）。
+   *
+   *   这一列是整行里**唯一**长短不一的东西：
+   *     「不用动」、「只在电脑上」、「两边都改过，要你选留哪边」
+   *   它变长一点，后面的按钮就右移一点。一屏几十行下来，
+   *   按钮成了一道锯齿——看上去就像「没对齐」，它确实没对齐。
+   *
+   *   给它一个固定槽位就解决了：短的留白，长的打省略号，
+   *   完整意思在 title 里（已在 renderFile 里设好）。
+   *   为什么是 168px：最长的一句是「两边都改过，要你选留哪边」（16 字），
+   *   11px 字体下约 176px，168px 能容下除它之外的全部，
+   *   也就是只有冲突行打省略号——而冲突行本来就有三个按钮，
+   *   它该占更宽。窄窗口下用 clamp 收到 96px。 */
+  flex: 0 0 auto;
+  min-width: clamp(96px, 22vw, 168px);
+  max-width: clamp(96px, 22vw, 168px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+/* ★ 文件行的横向秩序（2026-12-14 深夜第三次改，这次才真对）
+ *
+ *   前两版都在争一件事：按钮靠右，还是状态词靠右。结论是都不对——
+ *   只要行里有一个 margin-left:auto，中间就会空出一整片。1180px 宽下
+ *   那是一个 700px 以上的洞，名字在最左、按钮在最右，眼睛读一行要跳两次。
+ *
+ *   现在的做法：整行是一串按内容排的连续元素，没有任何一个吃剩余空间。
+ *     名字 → 类型徽标 → 状态词 → （大文件才有）体积 → 按钮组
+ *   右边空着就空着。行与行之间靠**同一顺序**对齐，不靠两端对齐——
+ *   这才是「一列一列对齐」的真实含义：第 3 个元素总在第 3 个位置附近。
+ *
+ *   状态词定宽（下面 .mds-state-word 里给 min-width）是这里的关键：
+ *   否则「不用动」和「两边都改过，要你选留哪边」会让按钮左右漂移。
+ */
+.mds-file .mds-state-word,
+.mds-file .mds-quiet,
+.mds-file .mds-size {
+  order: 0;
+}
+
+.mds-file .mds-seg {
+  order: 0;
+  /* 不 auto —— 这是本次修改的唯一实质内容 */
+  margin-left: 10px;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+}
+
+.mds-word-up {
+  color: var(--color-green, #3ecf8e);
+}
+
+.mds-word-down {
+  color: var(--color-blue, #6f8cff);
+}
+
+.mds-word-conf {
+  color: var(--color-orange, #e8a33d);
+  font-weight: 500;
+}
+
+.mds-word-del {
+  color: var(--color-red, #f05a5a);
+  font-weight: 600;
+}
+
+.mds-word-same {
+  color: var(--text-faint);
+}
+
+.mds-quiet {
+  /* 和 .mds-state-word 同一个槽位。否则「不用动」那几行的横向位置
+     和别的行对不上，一屏看下去就是两套排版。 */
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: 11px;
+  min-width: clamp(96px, 22vw, 168px);
+  margin-left: 6px;
+}
+
+/* 状态着色：只染左边一条细线，不去改整行背景（深色主题下会很吵） */
+.mds-file {
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+
+.mds-state-onlyLocal,
+.mds-state-localNewer {
+  border-left-color: var(--color-green, #3ecf8e);
+}
+
+.mds-state-onlyRemote,
+.mds-state-remoteNewer {
+  border-left-color: var(--color-blue, #6f8cff);
+}
+
+.mds-state-conflict {
+  border-left-color: var(--color-red, #f05a5a);
+  background: color-mix(in srgb, var(--color-red, #f05a5a) 8%, transparent);
+}
+
+/* ------------------------------------------------------------------ *
+ * 删除确认框
+ * ------------------------------------------------------------------ */
+
+.mds-confirm-lead {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+}
+
+.mds-confirm-sub {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 10px 0 2px;
+}
+
+.mds-confirm-remote {
+  color: var(--color-red, #f05a5a);
+}
+
+.mds-confirm-local {
+  color: var(--color-orange, #e8a33d);
+}
+
+.mds-confirm-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+
+.mds-confirm-more {
+  list-style: none;
+  color: var(--text-faint);
+}
+
+.mds-confirm-note {
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.mds-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.mds-btn-danger {
+  background: var(--color-red, #f05a5a);
+  border-color: var(--color-red, #f05a5a);
+  color: #2b0606;
+  font-weight: 600;
+}
+
+.mds-btn-danger:hover {
+  background: color-mix(in srgb, var(--color-red, #f05a5a) 85%, black);
+}
+
+/* ---------- 底部 ---------- */
+
+.mds-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.mds-warn {
+  color: var(--color-red, #f05a5a);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* 删除提示要看得见，但不要整块红底 —— 它是一条通知，不是报错 */
+.mds-warn-del {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-red, #f05a5a) 10%, transparent);
+}
+
+.mds-status {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.mds-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mds-progress-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  width: 0;
+  transition: width 0.2s;
+}
+
+.mds-progress-text {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mds-empty {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ *
+ * 设置页：用户名密码换令牌的那一小组
+ *
+ * 它是个「备选路径」，不该和主路径（令牌、仓库）长得一样重。
+ * 缩进 + 左侧细线，视觉上归成一组，告诉用户这里是「另一种做法」。
+ * ------------------------------------------------------------------ */
+
+.mds-login-box {
+  margin: 4px 0 18px;
+  padding: 10px 0 2px 14px;
+  border-left: 2px solid var(--background-modifier-border);
+}
+
+.mds-login-box > .setting-item {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-top: none;
+}
+
+.mds-login-box > .setting-item-description {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 2px;
+}
+
+/* 只有一个输入框的设置项，让输入框别被拉满整行 */
+.mds-login-box .setting-item-control input[type="text"],
+.mds-login-box .setting-item-control input[type="password"] {
+  width: 200px;
+}
+
+/* 排除规则那一栏：textarea 要能竖着长，别被 Obsidian 默认的控件宽度压扁 */
+.mds-setting-wide .setting-item-control {
+  flex: 0 0 auto;
+}
+.mds-setting-wide textarea {
+  min-width: 320px;
+  max-width: 100%;
+  resize: vertical;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---------- 仓库状态表格 v2（2026-12-14 晚，用户说「为什么这么丑啊」后重做） ----------
+ *
+ * 丑的根子不是配色，是信息结构：
+ *   · 五列里有两列在说同一件事（服务器最后改动 / 我最后上传），
+ *     工作笔记那行两个时间完全一样，看起来像坏了；
+ *   · 状态徽标宽度随文字变、又贴左排，右边缘参差；
+ *   · 「7818 · 684.9 MB」中点连写，数字和单位糊成一句；
+ *   · 表头 11px + faint，在暗色下又轻又吵。
+ *
+ * v2 改成四列：仓库 / 规模 / 最近动静 / 结论。
+ * 列少了，但每列各说一件事。宽度按内容需要给，不再五等分硬挤。
+ */
+
+.mds-vtable-wrap {
+  flex: 0 0 auto;
+  min-width: 0;
+  /* 和下面那行下拉/按钮留出呼吸 */
+  margin-bottom: 2px;
+}
+
+/* 小标题：从表格里拿出来单独一行。
+ * 放进表头里的话，它得和下面五行抢同一个灰底，读起来像一行数据。 */
+.mds-vtable-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 5px;
+}
+.mds-vtable-cap-t {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.4px;
+}
+
+.mds-vtable {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--background-primary);
+  /* ★ 不设 max-width（2026-12-14 深夜）。
+   *
+   *   上一版写了 760px，理由是「只有四个字段，撑满会散」。
+   *   那个判断在当时成立（表在顶部常驻），但现在它是一个**折叠项**：
+   *   用户点开它就是为了逐行看三个仓库的差异，表窄到 700px
+   *   而面板 1180px，右边空着一半反而像错位。
+   *
+   *   现在让它撑满，靠内部四列的比例分配空间：
+   *   名字定宽、规模定宽、结论马带在最右、「最近动静」斐 1fr 吸掉余下的。 */
+  width: 100%;
+}
+
+/*
+ * 四列宽度（不是等分）：
+ *   仓库    1.5fr  —— 名字最长（good-say-windows），要给够
+ *   规模    88px   —— 「7818」+「685 MB」，固定正好
+ *   最近动静 1fr   —— 「lixixi 16 小时前」，大头
+ *   结论    96px   —— 「别人比你新」五个字 + 内边距，固定
+ * 后三列用固定值/比例混合：数字列和徽标列定宽，才不会因为内容长短
+ * 把整行推来推去。
+ */
+.mds-vt-row {
+  /* ★ 用 flex 不用 grid（2026-12-14 第三次调）。
+   *   grid 会把每一列都撑到固定宽度，于是名字和时间之间空出一大段 ——
+   *   内容只有四个字段，撑满 1060px 只会显得散。
+   *   flex 让前三块按内容贴着排，徽标用 margin-left:auto 单独钉到右边。
+   *   中间那片空白就变成「有意留的」，而不是「没填满的」。 */
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  align-items: center;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-top: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  min-width: 0;
+  transition: background 90ms ease;
+}
+.mds-vt-row:first-child {
+  border-top: none;
+}
+
+.mds-vt-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* 当前仓库：左侧竖条 + 淡底。
+ * box-shadow 做竖条而不是 border-left —— border 会把这一行内容整体右移，
+ * 一眼就能看出「这行和别的行没对齐」。 */
+.mds-vt-cur {
+  background: var(--background-secondary);
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+.mds-vt-cur:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mds-vt-c {
+  min-width: 0;
+}
+
+/* ① 仓库名 */
+.mds-vt-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 名字列给固定基准宽，六个仓库里最长的是 good-say-windows，
+     不固定的话每一行的「规模」会跟着名字长短左右跳。 */
+  flex: 0 0 210px;
+  min-width: 0;
+}
+.mds-vt-nm {
+  color: var(--text-normal);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.mds-vt-here,
+.mds-vt-ro {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.mds-vt-here {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+}
+.mds-vt-ro {
+  color: var(--text-muted);
+  background: var(--background-modifier-border);
+}
+
+/* ② 规模：数字一行、体积一行。
+ * 上下两行而不是「7818 · 685 MB」，是因为扫读时先看量级（几个文件），
+ * 再看体积；连写成一串反而两个都读不进去。 */
+.mds-vt-num {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.2;
+  flex: 0 0 76px;
+  text-align: right;
+  align-items: flex-end;
+  /* 右对齐是为了让 7818 / 27 / 4 的末位数字成一条线；
+     但光对齐不行，字的右边缘会顶到下一列，加一点留白。 */
+  padding-right: 4px;
+}
+.mds-vt-count {
+  color: var(--text-normal);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.mds-vt-unit {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ③ 最近动静：「我 34 分钟前」一行，必要时下面再一行对照。
+ * 用 block 而不是 flex —— 谁和时间之间要自然连排（中间就一个空格），
+ * flex 会把它俩拆成两个块级项，gap 又得另调。 */
+.mds-vt-when {
+  display: block;
+  line-height: 1.35;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mds-vt-who {
+  font-weight: 500;
+}
+.mds-vt-who.me {
+  color: var(--text-muted);
+}
+.mds-vt-who.other {
+  color: var(--text-normal);
+}
+.mds-vt-ago {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* 副行：只在「别人比你新」时出现，说明你上次传是什么时候。
+ * 比主行更小更淡，因为它是对照，不是主信息。 */
+.mds-vt-sub {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.35;
+  margin-top: 1px;
+}
+
+.mds-vt-dim {
+  color: var(--text-faint);
+}
+
+/* ④ 结论：右对齐 + 统一宽度。
+ * 右对齐是为了让五个色块的右边缘成一条线 —— 上一版贴左排，
+ * 宽度随文字变，右边缘参差，看起来像没排完。 */
+.mds-vt-stcell {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  /* ★ 徽标固定贴右边。
+     「最近动静」那列是 flex:1 1 auto，本来就会把它顶过去；
+     但万一那列内容长到撑满，这里的 auto 能保底。
+     两个都写不冲突：flex:1 在前面吃剩余，吃完就没剩余给 auto了。 */
+  margin-left: auto;
+}
+.mds-vt-st {
+  display: inline-block;
+  min-width: 76px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* 你在最新 —— 最常态，最弱，不抢眼 */
+.mds-vt-st-ok {
+  color: var(--text-muted);
+  background: var(--background-modifier-border);
+}
+/* 别人比你新 —— 唯一需要动手的状态，给足重量 */
+.mds-vt-st-warn {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+}
+/* 别人在写 —— 有动静但不一定需要我做什么：描边而不是实心 */
+.mds-vt-st-other {
+  color: var(--interactive-accent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+}
+/* 空仓库 —— 几乎没信息量 */
+.mds-vt-st-dim {
+  color: var(--text-faint);
+  background: var(--background-secondary);
+}
+
+/* 占位行：高度贴近一行数据，接口回来时下面的清单不会整块跳 */
+.mds-vtable-empty {
+  padding: 10px 12px;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 8px;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* 窄面板：四列压成三列，「规模」先让位。
+ * 结论和最近动静是判断依据，不能砍。 */
+@media (max-width: 620px) {
+  .mds-vt-row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 96px;
+    gap: 8px;
+    padding: 8px 9px;
+  }
+  .mds-vt-row > .mds-vt-num {
+    display: none;
+  }
+}
+
+/* ================================================================ *
+ * 面板视觉重做 v3（2026-12-14 晚）
+ *
+ * 用户原话：「为什么插件的页面那么丑啊，好奇怪啊。」
+ * 上一轮我只改了仓库表格，其余部分（标题、按钮行、底栏、树）全是历史累积，
+ * 每块各写各的，凑在一起像一堆零件。
+ *
+ * 这一轮不是调色，是立规则。三条硬规矩：
+ *
+ *   ① **字号只有三级**：11（辅助）/ 12（正文）/ 13（标题与主按钮）。
+ *      历史上出现过 10、11、12、13、15 五级，同一屏里乱。
+ *   ② **只有两种描边**：--background-modifier-border（分区线）
+ *      和 --background-modifier-border-hover（行内分隔）。不再自造灰色。
+ *   ③ **按钮三档重量**：primary（实心）/ rec（描边强调）/ 普通（浅底）。
+ *      语义不同就长得不同 —— 「按建议方向」和「全部收下来」绝不能再一样。
+ *
+ * 另外按「开发者工具」的取向：数字等宽、行高紧、分区线明确、
+ * 信息密度优先于留白。
+ * ================================================================ */
+
+/* ── 容器：上下留白收紧，分区靠 gap 而不是各自 padding ── */
+.mds-root {
+  gap: 10px;
+  padding: 12px 14px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  /* 数字全站等宽 —— 开发者工具的基本功，几列数字扫读时不会跳 */
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 头部：仓库表 + 一行操作 ── */
+.mds-head {
+  gap: 8px;
+}
+
+/* ★ 原来这个 .mds-row 里塞着「本地目录 [长条下拉] …… 关闭 拉取清单」，
+ *   下拉被 flex:1 拉成横贯半屏的输入框样子，右边两个按钮吊在末端，
+ *   中间一片空白 —— 这就是「好奇怪」的主要来源。
+ *   现在下拉改成定宽（跟着内容），主按钮推到最右，空白被吃掉。 */
+.mds-row {
+  gap: 8px;
+}
+
+/* 本地目录：从「占满剩余宽度」改成「按内容宽度」。
+ * 它是下拉框，不是输入框 —— 输入框才该占满。 */
+.mds-rootpick {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mds-rootpick-k {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.mds-rootpick-btn.mds-select {
+  flex: 0 1 auto;
+  min-width: 120px;
+  max-width: 220px;
+  height: 26px;
+  font-size: 12px;
+}
+
+/* 「关闭」是最弱的动作，不该和「拉取清单」抢 */
+.mds-btn.mds-btn-ghost {
+  background: transparent;
+  border-color: var(--background-modifier-border);
+  color: var(--text-muted);
+}
+.mds-btn.mds-btn-ghost:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* ── 统计条：数字变大，动作变小 ── */
+.mds-summary {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: 11px;
+}
+.mds-sum-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mds-sum-total {
+  color: var(--text-faint);
+  font-size: 11px;
+  margin-right: 2px;
+}
+/* 每个分类一个小组：数字 13px 半粗 + 动作 11px 淡色 */
+.mds-sum-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+}
+.mds-sum-chip .mds-sum-n {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  /* 数字统一给个最小宽度，几行对下来不会左右跳 */
+  min-width: 22px;
+  text-align: right;
+}
+.mds-sum-chip .mds-sum-w {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.mds-sum-chip.mds-sum-up .mds-sum-n { color: var(--color-orange, #e8a33d); }
+.mds-sum-chip.mds-sum-down .mds-sum-n { color: var(--color-blue, #5b9cf5); }
+.mds-sum-chip.mds-sum-del .mds-sum-n { color: var(--color-red, #e05252); }
+.mds-sum-chip.mds-sum-conf .mds-sum-n { color: var(--color-red, #e05252); }
+.mds-sum-idle {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.mds-sum-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+/* ── 底栏：左状态 / 右按钮，按钮不再横跨整屏 ── */
+.mds-foot {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  min-width: 0;
+}
+.mds-foot-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  /* 说明文字可能很长，别让它把按钮挤出去 */
+  overflow: hidden;
+}
+.mds-foot-action {
+  flex: 0 0 auto;
+}
+/* 主按钮：固定宽度区间，不再是 width:100% 的紫色长条 */
+.mds-btn.mds-btn-big {
+  width: auto;
+  min-width: 168px;
+  max-width: 260px;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+/* 底栏里的三类说明：统一 11px，靠颜色区分严重度 */
+.mds-foot-status .mds-skipped,
+.mds-foot-status .mds-status {
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.55;
+  overflow: hidden;
+  /* 两行以内，第三行起省略 —— 底栏不是读长文的地方 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.mds-foot-status .mds-status {
+  color: var(--text-muted);
+}
+.mds-foot-status .mds-warn {
+  font-size: 11px;
+  line-height: 1.5;
+}
+.mds-foot-status .mds-warn-del {
+  color: var(--color-red, #e05252);
+}
+
+/* ================================================================ *
+ * v4：主体归位（2026-12-14 深夜）
+ *
+ * 用户原话：
+ *   「不够实用啊，你到底在干什么呀？主体是什么呢？
+ *     其他东西是不是都是功能键？」
+ *
+ * 这一版不是调样式，是换结构：
+ *   主体 = 文件列表，它拿剩下的全部高度；
+ *   配角 = 仓库表（默认收起成一行）、批量操作 / 搜索 / 拉取清单 / 关闭（进「⋯」菜单）。
+ * ================================================================ */
+
+/* 面板本体：header 和 footer 固定，中间列表吃掉剩余高度 */
+.mds-root {
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── 顶栏：一行，28px ── */
+.mds-topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  /* 收起状态下这是顶端唯一的一行，给足可点面积 */
+  min-height: 28px;
+}
+
+.mds-topbar-vault {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 3px 8px 3px 4px;
+  margin-left: -4px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+.mds-topbar-vault:hover {
+  background: var(--background-modifier-hover);
+}
+.mds-topbar-vault:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.mds-topbar-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  color: var(--text-faint);
+}
+
+/* 仓库名：这是顶栏唯一的重东西，给正常字色 + 半粗 */
+.mds-topbar-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 「7818 个文件」这类附注：小字、淡色，不跟名字抢 */
+.mds-topbar-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* ── 图标按钮（「⋯」）：不要按钮的样子，像个可点的符号 ── */
+.mds-btn.mds-btn-icon {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 5px;
+}
+.mds-btn.mds-btn-icon:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border);
+  color: var(--text-normal);
+}
+
+/* ── 纯文字按钮（「重新比对」）：最弱的一档 ── */
+.mds-btn.mds-btn-text {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--background-modifier-border);
+}
+.mds-btn.mds-btn-text:hover {
+  background: transparent;
+  color: var(--text-normal);
+  text-decoration-color: currentColor;
+}
+
+/* ── 统计行：它现在是一条横条，左边数字、右边「重新比对」 ── */
+.mds-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  min-height: 30px;
+}
+.mds-summary .mds-sum-line {
+  flex: 1 1 auto;
+}
+
+/* ── 空状态：没有清单时的那一句 ── */
+.mds-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.mds-empty-t {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.mds-empty-s {
+  font-size: 11px;
+}
+
+/* ---------- 搜索框 ---------- */
+
+/* ★ 基础样式（…菜单里的搜索框用）。
+ *   前一轮删工具栏死规则时把这一块连带误伤了——
+ *   结果搜索框只剩下限定作用域的命中，背景字色没了、
+ *   边框变回浏览器默认的 #767676，在深色菜单里像一块铁皮。
+ *   这里把完整声明补回来。 */
+.mds-search {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 9px;
+  margin: 0;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 12px;
+  font-family: var(--font-interface);
+  appearance: none;
+  -webkit-appearance: none;
+}
+.mds-search::placeholder {
+  color: var(--text-faint);
+}
+.mds-search:focus {
+  border-color: var(--interactive-accent);
+  outline: none;
+}
+
+/* ── 「⋯」菜单 ── */
+.mds-menu {
+  /* ★ 定位、宽度、排布三件事都在这里写死。
+   *
+   *   box-sizing 必须是 border-box：容器带 1px 边框 + 5px 内距，
+   *   默认 content-box 下子元素的 width:100% 按内容区算，
+   *   结果搜索框比菜单还宽 12px，从右侧溢出去——
+   *   截图里那个白框贴在菜单右上角就是这么来的。
+   *
+   *   display:flex/column 也是必要的：子元素里有 .mds-menu-search
+   *   这个包一层的结构，靠块级流布也能排，但 flex 能保证
+   *   每一项都是真实高度、不会因为 margin 折叠而变矮。 */
+  position: fixed;
+  z-index: var(--layer-menu, 65);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.mds-menu-search {
+  flex: 0 0 auto;
+  padding: 2px 2px 6px;
+  box-sizing: border-box;
+  width: 100%;
+}
+.mds-menu-search .mds-search {
+  /* ★ 覆盖掉 .mds-search 上的 flex: 1 1 auto。
+     那个 flex 是给原来的工具栏用的（和旁边按钮抢宽度）。
+     在菜单里它是个普通块级子元素，flex 属性无效但 width:100%
+     会按父容器 content-box 算，两者叠加就是溢出。
+     现在给它 flex:none + box-sizing:border-box + min-width:0，宽度完全由父容器定。 */
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  /* ★ 菜单里的搜索框必须自己声明底色。
+     浏览器对 input[type=search] 的默认样式在 Obsidian 里并不一律被覆盖，
+     macOS 上直接给一个白底白边的框，在深色模式里像一块贴上去的纸。
+     -webkit-appearance:none 也要写，否则 Safari 会保留自带的内阴影。 */
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--background-primary);
+}
+
+.mds-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--background-modifier-border);
+}
+
+.mds-menu-label {
+  padding: 3px 8px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.4px;
+}
+
+.mds-menu-item {
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.mds-menu-item:hover {
+  background: var(--background-modifier-hover);
+}
+.mds-menu-item-t {
+  color: var(--text-normal);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.mds-menu-item-s {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.35;
+  margin-top: 1px;
+}
+/* 「按建议方向」在菜单里也标出来 —— 它是唯一"不会踩坑"的那个 */
+.mds-menu-item-rec .mds-menu-item-t {
+  color: var(--interactive-accent);
+  font-weight: 500;
+}
+
+/* ── 列表：主体，吃掉全部剩余高度 ── */
+.mds-tree {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+ * v5：按钮回到明处 + 选仓库引导 + 拉取等待页（2026-12-14 深夜第二轮）
+ *
+ * 用户原话：
+ *   「那些按钮什么也不见了」
+ *   「要在那个上面选择服务器仓库，有一些文字说明」
+ *   「中间拉取就是等待一下就好了，然后自动拉取」
+ *
+ * 上一轮把工具栏整个塞进「⋯」，理由是「文件列表才是主体」。
+ * 理由对，做法错了：「主体占更多空间」被理解成了「把别的都藏起来」。
+ * 一个面板上一个可见的操作都没有，那叫没做完，不叫主体突出。
+ *
+ * 现在的分档标准是「这个动作会不会改数据」：
+ *   只读（拉取清单 / 全选 / 搜索）   → 一行可见按钮，随手点
+ *   写数据（开始同步）               → 底栏实心主按钮
+ *   一次改几千行（批量方向）         → 留在「⋯」里
+ * ══════════════════════════════════════════════════════════════════ */
+
+/* ── 一行可见按钮 ── */
+.mds-acts-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 0 0 6px;
+  min-width: 0;
+}
+
+.mds-btn.mds-act2 {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background 90ms ease, border-color 90ms ease;
+}
+.mds-btn.mds-act2:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border-hover);
+}
+.mds-btn.mds-act2:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 搜索框在这一行里要能伸缩，但别吃掉按钮的空间 */
+.mds-act2-search {
+  flex: 1 1 auto;
+  min-width: 90px;
+  max-width: 260px;
+  margin: 0;
+}
+
+.mds-acts-hint {
+  flex: 0 0 auto;
+  margin-left: 2px;
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 三个过渡界面：还没登录 / 还没选仓库 / 正在拉取 ── */
+.mds-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 20px;
+  text-align: center;
+}
+.mds-stage-pick {
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  padding: 18px 4px 8px;
+  overflow-y: auto;
+}
+.mds-stage-t {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+.mds-stage-s {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  max-width: 460px;
+}
+.mds-stage .mds-btn {
+  margin-top: 6px;
+}
+.mds-stage-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* 拉取中的三点呼吸。用 CSS 动画，不用图片也不用 emoji */
+.mds-stage-wait-c {
+  gap: 10px;
+}
+.mds-stage-dots {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.mds-stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--interactive-accent);
+  opacity: 0.25;
+  animation: mds-pulse 1.1s ease-in-out infinite;
+}
+.mds-stage-dot:nth-child(2) { animation-delay: 0.16s; }
+.mds-stage-dot:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes mds-pulse {
+  0%, 100% { opacity: 0.22; transform: scale(0.9); }
+  45%      { opacity: 1;    transform: scale(1); }
+}
+
+/* 减动效偏好：别让人头晕 */
+@media (prefers-reduced-motion: reduce) {
+  .mds-stage-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* ── 选仓库列表 ── */
+.mds-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--background-primary);
+}
+
+.mds-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  transition: background 90ms ease;
+  min-width: 0;
+}
+.mds-pick-row:first-child {
+  border-top: none;
+}
+.mds-pick-row:hover {
+  background: var(--background-modifier-hover);
+}
+.mds-pick-row:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.mds-pick-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mds-pick-l1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mds-pick-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 那句「文字说明」：回答的是「选了它会怎么样」，不是「它是什么」 */
+.mds-pick-why {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.mds-pick-go {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  transition: all 90ms ease;
+}
+.mds-pick-row:hover .mds-pick-go {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+/* ── 底栏的轻提示（2026-12-14 深夜第二轮）──
+ *
+ * 底栏原来复用 .mds-warn —— 可那个类是给「这次不是同步，是倒库」的
+ * 红色大框用的，它要拦的是一次可能灌进四千个文件的误操作，
+ * 重量必须和后果相称。
+ *
+ * 而底栏这些是「常规提醒」：有冲突没定、会删几个文件、有多少被规则挡掉。
+ * 它们每次都可能出现，用一个红框包一行小字，出现三五次之后
+ * 人就学会无视红框了 —— 那真正该拦的那条也就一起失效了。
+ *
+ * 所以拆开：底栏用 .mds-note，左边一条 2px 竖线标颜色，没有框、没有底色。
+ * 一眼能看见，但不会和「危险」抢同一个视觉信号。
+ */
+.mds-note {
+  padding-left: 8px;
+  border-left: 2px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+.mds-note:last-child {
+  margin-bottom: 0;
+}
+
+/* 冲突：要人拿主意，用橙色（和行内 mds-word-conf 同一个语义色） */
+.mds-note-conf {
+  border-left-color: var(--color-orange, #e8a33d);
+  color: var(--color-orange, #e8a33d);
+}
+
+/* 删除：会丢东西，用红色，但只是那条竖线 */
+.mds-note-del {
+  border-left-color: var(--text-error, #f05a5a);
+  color: var(--color-red, #f05a5a);
+}
