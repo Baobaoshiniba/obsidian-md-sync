@@ -5,6 +5,8 @@
 先拉一份服务器清单，比出哪些文件不一样，再按目录勾选哪些传上去、哪些收下来。
 **确认之前它不会动任何文件。**
 
+[下载](../../releases/latest) · [安装说明](#安装) · [遇到问题](#遇到问题)
+
 ---
 
 ## 它解决什么问题
@@ -20,7 +22,10 @@
 
 ## 安装
 
-### 第 1 步：解开压缩包
+### 第 1 步：下载
+
+去 [Releases](https://github.com/Baobaoshiniba/obsidian-md-sync/releases) 页面，
+下载最新版的 `md-sync-x.x.x.zip`，解压。
 
 解压后得到一个 `md-sync` 文件夹，里面是：
 
@@ -30,6 +35,9 @@ md-sync/
 ├── main.js
 └── styles.css
 ```
+
+> 也可以直接 clone 这个仓库，把 `manifest.json`、`main.js`、`styles.css`
+> 三个文件放进下面说的目录里。效果一样。
 
 ### 第 2 步：放进插件目录
 
@@ -198,7 +206,9 @@ md-sync/
 
 ## 分发说明
 
-如果要拷给别人，**只给这三个文件**：
+**最省事的办法：直接把 [Releases](../../releases/latest) 页面的链接发给对方。**
+
+如果他手动拷文件，**只给这三个**：
 
 ```
 manifest.json
@@ -216,6 +226,28 @@ etag 尤其麻烦：别人拿到你机器的 etag，会以为文件都同步过�
 该传的不传、该收的不收，而且**不会报错**。
 
 对方第一次打开插件时会自己生成自己的 `data.json`。
+
+---
+
+## 开发
+
+改完 `main.js` 或 `styles.css`，需要同步到实际加载它的插件目录才能生效：
+
+```bash
+# Obsidian 实际加载的位置
+cp main.js styles.css manifest.json <你的笔记库>/.obsidian/plugins/md-sync/
+```
+
+然后在 Obsidian 里重载插件：设置 → 第三方插件 → 关掉再打开。
+
+治本的办法是在插件目录建软链接指向这个仓库，避免两份副本漂移：
+
+```bash
+mv <你的笔记库>/.obsidian/plugins/md-sync <备份位置>
+ln -s "$(pwd)" <你的笔记库>/.obsidian/plugins/md-sync
+```
+
+（`data.json` 会落在仓库目录里，已被 `.gitignore` 排除，不会被提交。）
 
 ---
 
