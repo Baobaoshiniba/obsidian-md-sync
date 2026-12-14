@@ -1,0 +1,458 @@
+{% extends "vaults/base.html" %}
+{% block title %}安装 MD 同步插件 · Windows / macOS{% endblock %}
+
+{% block content %}
+<style>
+  .ins-head { margin: 6px 0 20px; }
+  .ins-head h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .3px; }
+  .ins-head p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.7; }
+
+  /* OS 切换：纯 CSS，不需要 JS。用 radio + :checked 控制两个面板的显隐，
+     这样刷新后不会闪、也不会因为 JS 没加载完就先显示错误的内容。 */
+  .os-switch { display: none; }
+  .os-tabs { display: flex; gap: 8px; margin: 0 0 16px; }
+  .os-tabs label {
+    cursor: pointer; padding: 8px 18px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--panel);
+    color: var(--muted); font-size: 15px; font-weight: 500;
+    display: flex; align-items: center; gap: 8px;
+    transition: color .12s, border-color .12s, background .12s;
+  }
+  .os-tabs label:hover { color: var(--fg); border-color: var(--accent); }
+  .os-panel { display: none; }
+  /* 默认显示第一个（macOS），Windows 被选中时切换 */
+  #os-mac:checked ~ .os-tabs label[for="os-mac"],
+  #os-win:checked ~ .os-tabs label[for="os-win"] {
+    color: var(--fg); border-color: var(--accent);
+    background: var(--accent-soft); font-weight: 600;
+  }
+  #os-mac:checked ~ .os-panels #panel-mac { display: block; }
+  #os-win:checked ~ .os-panels #panel-win { display: block; }
+
+  /* 步骤块 */
+  .step { display: flex; gap: 14px; margin: 0 0 14px; }
+  .step-n {
+    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
+    margin-top: 1px;
+  }
+  .step-b { flex: 1 1 auto; min-width: 0; }
+  .step-b > b { display: block; font-size: 15.5px; margin-bottom: 5px; }
+  .step-b p { margin: 0 0 8px; color: var(--muted); font-size: 15px; line-height: 1.7; }
+  .step-b p:last-child { margin-bottom: 0; }
+
+  /* 路径：等宽 + 可选中，别让人去手抄 */
+  .path {
+    display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px; line-height: 1.6; padding: 9px 12px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    color: var(--fg); user-select: all; word-break: break-all;
+    margin: 8px 0;
+  }
+  .kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+    padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--fg); white-space: nowrap;
+  }
+  .dl {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 18px; border-radius: 9px; font-size: 15px; font-weight: 600;
+    background: var(--accent); color: #fff; margin: 4px 0 10px;
+  }
+  .dl:hover { opacity: .9; }
+  .dl-note { display: block; font-size: 14px; color: var(--faint); margin-bottom: 12px; }
+
+  .files {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px;
+    line-height: 1.85; padding: 12px 14px; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--line);
+    margin: 8px 0; color: var(--fg);
+  }
+  .files .dim { color: var(--faint); }
+
+  .tbl { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .tbl th { text-align: left; color: var(--muted); font-weight: 500;
+    font-size: 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .tbl tr:last-child td { border-bottom: none; }
+  .tbl code { font-size: 13.5px; }
+
+  .faq-q { font-size: 15.5px; font-weight: 600; margin: 16px 0 6px; }
+  .faq-q:first-child { margin-top: 0; }
+  .faq-a { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.75; }
+
+  @media (max-width: 700px) {
+    .os-tabs { flex-direction: column; }
+    .os-tabs label { justify-content: center; }
+  }
+</style>
+
+<div class="ins-head">
+  <h1>安装 MD 同步插件</h1>
+  <p>
+    这台电脑上第一次装，照着做完大概三分钟。装完还要填令牌、选仓库，那部分在
+    <a href="{% url 'vaults:guide_all' %}">完整接入指南</a> 里。
+  </p>
+</div>
+
+<input type="radio" name="os" id="os-mac" class="os-switch" checked>
+<input type="radio" name="os" id="os-win" class="os-switch">
+
+<div class="os-tabs">
+  <label for="os-mac">
+    <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M11.2 8.6c0-1.5 1.2-2.2 1.3-2.3-.7-1-1.8-1.2-2.2-1.2-.9-.1-1.8.5-2.3.5-.5 0-1.2-.5-2-.5-1 0-2 .6-2.5 1.5-1.1 1.9-.3 4.6.8 6.1.5.8 1.1 1.6 1.9 1.6.8 0 1.1-.5 2-.5s1.2.5 2 .5c.8 0 1.4-.7 1.9-1.5.6-.9.8-1.8.8-1.8s-1.7-.7-1.7-2.4zM9.7 4c.4-.5.7-1.2.6-1.9-.6 0-1.3.4-1.8.9-.4.4-.7 1.1-.6 1.8.7.1 1.3-.3 1.8-.8z"/></svg>
+    macOS
+  </label>
+  <label for="os-win">
+    <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M2 3.6l5-.7v4.4H2V3.6zm5.7-.8L14 2v5.3H7.7V2.8zM2 8.1h5v4.4l-5-.7V8.1zm5.7 0H14V14l-6.3-.9V8.1z"/></svg>
+    Windows
+  </label>
+</div>
+
+<div class="os-panels">
+
+{# ══════════════════════════════════════════════════════════════ #}
+{#                           macOS                                #}
+{# ══════════════════════════════════════════════════════════════ #}
+<div class="os-panel" id="panel-mac">
+
+  <div class="card">
+    <div class="step">
+      <div class="step-n">1</div>
+      <div class="step-b">
+        <b>下载插件压缩包</b>
+        <p>点下面的按钮，浏览器会把它存到「下载」文件夹。</p>
+        <a class="dl" href="{{ plugin_download_url }}" rel="noopener">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 1.5v8.2l-2.6-2.6-1 1L8 11.6l3.6-3.5-1-1L8 9.7V1.5H8zM2.5 12.5h11V14h-11v-1.5z"/></svg>
+          下载 md-sync {{ plugin_version }}.zip
+        </a>
+        <span class="dl-note">大约 100 KB，不含任何个人信息。</span>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">2</div>
+      <div class="step-b">
+        <b>解压</b>
+        <p>
+          在「下载」文件夹里<strong>双击</strong>那个 zip，旁边会解出一个白色图标的
+          <code class="mono">md-sync</code> 文件夹。不用管它现在在哪，下一步要用。
+        </p>
+        <div class="hint">
+          如果你看到的是 <code class="mono">md-sync-{{ plugin_version }}</code> 而不是
+          <code class="mono">md-sync</code>，把它改名成 <code class="mono">md-sync</code>。
+          插件靠文件夹名找到自己，名字不对就加载不了。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">3</div>
+      <div class="step-b">
+        <b>找到你的笔记库文件夹</b>
+        <p>
+          打开 Obsidian，点左下角的<strong>仓库图标</strong>（一个保险箱的样子），
+          在弹出的列表里把鼠标移到你正在用的那个库上，右边会出现一个
+          <strong>「打开文件夹」</strong>的图标，点它。
+        </p>
+        <div class="hint">
+          <b>更快的办法：</b>在 Obsidian 里按
+          <span class="kbd">⌘ Cmd</span> + <span class="kbd">P</span> 打开命令面板，
+          输入 <b>Show in Finder</b> / <b>在 Finder 中显示</b>，回车。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">4</div>
+      <div class="step-b">
+        <b>显示隐藏文件</b>
+        <p>
+          插件要放进 <code class="mono">.obsidian</code> 这个文件夹里，而它以点开头，
+          Finder <strong>默认不显示</strong>。在 Finder 窗口里按：
+        </p>
+        <p style="text-align:center;margin:10px 0">
+          <span class="kbd">⌘ Cmd</span> + <span class="kbd">⇧ Shift</span> + <span class="kbd">.</span>
+        </p>
+        <p>（就是句号键）按一下显示，再按一下隐藏。显示之后能看到一堆半透明的文件夹。</p>
+        <div class="hint warn">
+          找不到 <code class="mono">.obsidian</code>？说明你打开的可能不是库根目录。
+          库根目录里一定能看到你自己的笔记文件夹。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">5</div>
+      <div class="step-b">
+        <b>放进 plugins 文件夹</b>
+        <p>进到 <code class="mono">.obsidian</code> 里面，找到 <code class="mono">plugins</code>。
+          如果没有，自己新建一个（名字全小写）。</p>
+        <span class="path">你的库/.obsidian/plugins/</span>
+        <p>把第 2 步那个 <code class="mono">md-sync</code> 文件夹<strong>整个拖进去</strong>。放好之后长这样：</p>
+        <div class="files">
+你的库/.obsidian/plugins/<br>
+└── md-sync/<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── manifest.json<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── main.js<br>
+&nbsp;&nbsp;&nbsp;&nbsp;└── styles.css
+        </div>
+        <div class="hint warn">
+          <b>最常见的错误：多套了一层。</b>
+          如果变成 <code class="mono">plugins/md-sync/md-sync/manifest.json</code>，
+          插件就认不出来。三个文件必须直接待在 <code class="mono">md-sync</code> 里面。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">6</div>
+      <div class="step-b">
+        <b>在 Obsidian 里打开它</b>
+        <p>回到 Obsidian → 左下角齿轮 <strong>设置</strong> → 左边列表里的
+          <strong>第三方插件</strong>（旧版本叫「社区插件」）。</p>
+        <p>
+          如果顶部「安全模式 / 限制模式」是开着的，先<strong>关掉它</strong>。
+          不关的话下面的已安装列表是灰的，点不动。
+        </p>
+        <p>然后点「已安装插件」右边的<strong>刷新</strong>按钮（一个转圈的箭头），
+          列表里应该出现 <b>MD Sync</b>，把它打开。</p>
+        <div class="hint">
+          装好了左边栏会多一个同步图标。点它能直接打开面板，
+          也可以 <span class="kbd">⌘ Cmd</span> + <span class="kbd">P</span> 搜「MD Sync」。
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{# ══════════════════════════════════════════════════════════════ #}
+{#                          Windows                               #}
+{# ══════════════════════════════════════════════════════════════ #}
+<div class="os-panel" id="panel-win">
+
+  <div class="card">
+    <div class="step">
+      <div class="step-n">1</div>
+      <div class="step-b">
+        <b>下载插件压缩包</b>
+        <p>点下面的按钮，浏览器会把它存到「下载」文件夹。</p>
+        <a class="dl" href="{{ plugin_download_url }}" rel="noopener">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 1.5v8.2l-2.6-2.6-1 1L8 11.6l3.6-3.5-1-1L8 9.7V1.5H8zM2.5 12.5h11V14h-11v-1.5z"/></svg>
+          下载 md-sync {{ plugin_version }}.zip
+        </a>
+        <span class="dl-note">大约 100 KB，不含任何个人信息。</span>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">2</div>
+      <div class="step-b">
+        <b>解压</b>
+        <p>
+          打开「下载」文件夹，<strong>右键</strong>那个 zip → <strong>全部解压缩</strong> →
+          选一个位置 → 解压缩。Windows 会多出一个和 zip 同名的文件夹。
+        </p>
+        <div class="hint warn">
+          别直接双击 zip 打开，然后从里面把文件拖出来 —— 那样有时会丢文件。
+          一定要用右键的「全部解压缩」，或者用 7-Zip / Bandizip。
+        </div>
+        <div class="hint">
+          解出来如果叫 <code class="mono">md-sync-{{ plugin_version }}</code>，
+          改名叫 <code class="mono">md-sync</code>。插件靠文件夹名找到自己。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">3</div>
+      <div class="step-b">
+        <b>找到你的笔记库文件夹</b>
+        <p>
+          打开 Obsidian，点左下角的<strong>仓库图标</strong>（一个保险箱的样子），
+          在列表里把鼠标移到你正在用的那个库上，右边会出现<strong>「打开文件夹」</strong>
+          图标，点它，资源管理器会打开库所在的位置。
+        </p>
+        <div class="hint">
+          <b>更快的办法：</b>在 Obsidian 里按
+          <span class="kbd">Ctrl</span> + <span class="kbd">P</span> 打开命令面板，
+          输入 <b>在资源管理器中显示</b> / <b>Show in file explorer</b>，回车。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">4</div>
+      <div class="step-b">
+        <b>让隐藏文件夹显示出来</b>
+        <p>
+          插件要放进 <code class="mono">.obsidian</code>，它以点开头，Windows
+          <strong>默认隐藏</strong>。在资源管理器窗口顶部点：
+        </p>
+        <p style="margin:8px 0">
+          <strong>查看</strong> 标签 → 勾上 <strong>「隐藏的项目」</strong>
+        </p>
+        <p style="color:var(--faint);font-size:14px;margin:0">
+          （Windows 11 是「查看」→「显示」→「隐藏的项目」；
+          Windows 10 在「查看」标签右侧直接就有这个勾选框。）
+        </p>
+        <div class="hint warn">
+          找不到 <code class="mono">.obsidian</code>？说明你打开的可能不是库根目录。
+          库根目录里一定能看到你自己的笔记文件夹。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">5</div>
+      <div class="step-b">
+        <b>放进 plugins 文件夹</b>
+        <p>进到 <code class="mono">.obsidian</code> 里面，找到 <code class="mono">plugins</code>。
+          如果没有，右键 → 新建 → 文件夹，命名 <code class="mono">plugins</code>（全小写）。</p>
+        <span class="path">你的库\.obsidian\plugins\</span>
+        <p>把第 2 步那个 <code class="mono">md-sync</code> 文件夹<strong>整个移进去</strong>。放好之后长这样：</p>
+        <div class="files">
+你的库\.obsidian\plugins\<br>
+└── md-sync\<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── manifest.json<br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── main.js<br>
+&nbsp;&nbsp;&nbsp;&nbsp;└── styles.css
+        </div>
+        <div class="hint warn">
+          <b>最常见的错误：多套了一层。</b>
+          如果变成 <code class="mono">plugins\md-sync\md-sync\manifest.json</code>，
+          插件就认不出来。三个文件必须直接待在 <code class="mono">md-sync</code> 里面。
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-n">6</div>
+      <div class="step-b">
+        <b>在 Obsidian 里打开它</b>
+        <p>回到 Obsidian → 左下角齿轮 <strong>设置</strong> → 左边列表里的
+          <strong>第三方插件</strong>（旧版本叫「社区插件」）。</p>
+        <p>
+          如果顶部「安全模式 / 限制模式」是开着的，先<strong>关掉它</strong>。
+          不关的话下面的已安装列表是灰的，点不动。
+        </p>
+        <p>然后点「已安装插件」右边的<strong>刷新</strong>按钮（一个转圈的箭头），
+          列表里应该出现 <b>MD Sync</b>，把它打开。</p>
+        <div class="hint">
+          装好了左边栏会多一个同步图标。点它能直接打开面板，
+          也可以 <span class="kbd">Ctrl</span> + <span class="kbd">P</span> 搜「MD Sync」。
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</div>{# /os-panels #}
+
+{# ══════════════════════════════════════════════════════════════ #}
+{#                      两边共通的部分                             #}
+{# ══════════════════════════════════════════════════════════════ #}
+
+<h2>装完之后</h2>
+<div class="card">
+  <p style="margin:0 0 12px;color:var(--muted);font-size:15px;line-height:1.7">
+    插件装好只是第一步。它还需要知道「你是谁」和「同步哪个仓库」，这两件事要做一次：
+  </p>
+  <table class="tbl">
+    <tr>
+      <th style="width:130px">要做什么</th>
+      <th>在哪</th>
+    </tr>
+    <tr>
+      <td><b>拿令牌</b></td>
+      <td>去 <a href="{% url 'vaults:token' %}">账号设置 → 接入令牌</a>，点「复制令牌」。
+        这串东西等于你的同步权限，别贴群里、别提交进公开仓库。</td>
+    </tr>
+    <tr>
+      <td><b>填进插件</b></td>
+      <td>打开插件面板，它会先让你填令牌。填完就能在列表里选仓库了。</td>
+    </tr>
+    <tr>
+      <td><b>选本地目录</b></td>
+      <td>选完仓库，面板上会出现一行<b>「本地目录」</b>，点它指定这个仓库对应你电脑上哪个文件夹。
+        <b>这一步选错会出事</b> —— 绑得太大会把不相干的文件也算进清单。</td>
+    </tr>
+  </table>
+  <p style="margin:12px 0 0;font-size:14px">
+    详细的分步说明和每句话的意思，见 <a href="{% url 'vaults:guide_all' %}">完整接入指南</a>。
+  </p>
+</div>
+
+<h2>装不上？对照这张表</h2>
+<div class="card">
+  <table class="tbl">
+    <tr>
+      <th style="width:44%">现象</th>
+      <th>原因和解法</th>
+    </tr>
+    <tr>
+      <td>设置里第三方插件是灰的，点不动</td>
+      <td>「安全模式 / 限制模式」还开着。关掉它，不用重启。</td>
+    </tr>
+    <tr>
+      <td>刷新了，列表里还是没有 MD Sync</td>
+      <td>
+        九成是路径不对。逐条查：<br>
+        ① 是不是 <code class="mono">plugins/md-sync/manifest.json</code>，中间没有多一层？<br>
+        ② 文件夹名是不是恰好 <code class="mono">md-sync</code>（小写、中间一个连字符）？<br>
+        ③ 三个文件是不是都在（<code class="mono">manifest.json</code>、<code class="mono">main.js</code>、<code class="mono">styles.css</code>）？
+      </td>
+    </tr>
+    <tr>
+      <td>能看到插件，但打开后一片空白</td>
+      <td>说明 <code class="mono">main.js</code> 没加载成功。通常是解压不完整，重新解压一次。</td>
+    </tr>
+    <tr>
+      <td>能打开，但提示要先登录 / 要令牌</td>
+      <td>这是正常的，不是故障。去<a href="{% url 'vaults:token' %}">接入令牌</a>页面复制一个，填进插件设置。</td>
+    </tr>
+    <tr>
+      <td>macOS 提示「无法验证开发者」</td>
+      <td>这插件不是独立 App，不经过系统签名检查 —— 如果你看到这个提示，
+        说明你运行错东西了。插件只需要把文件夹放进去，不需要运行任何安装程序。</td>
+    </tr>
+    <tr>
+      <td>Windows 里文件夹名变成 <code class="mono">md-sync-1.0.1</code></td>
+      <td>改名成 <code class="mono">md-sync</code>。插件 ID 和文件夹名必须对上。</td>
+    </tr>
+  </table>
+</div>
+
+<h2>几个说明</h2>
+<div class="card">
+  <p class="faq-q">为什么不用官方的社区插件市场装？</p>
+  <p class="faq-a">
+    还没上架。这个插件必须连本服务才能用，上架审核要走一段流程。
+    在正式上架之前，手动放文件夹是唯一的方式。
+  </p>
+
+  <p class="faq-q">放进去的东西会跟着笔记一起同步走吗？</p>
+  <p class="faq-a">
+    会。<code class="mono">.obsidian/plugins/</code> 是你笔记库的一部分，
+    如果你用别的工具整库同步，插件也会跟着传过去 —— 在同一台机器上重装时省事，
+    但这也意味着这个文件夹里的 <code class="mono">data.json</code>（插件运行时生成的，
+    里面存着你的令牌）会跟着传。<b>别把这个文件夹原样发给别人。</b>
+  </p>
+
+  <p class="faq-q">换电脑了，要重装吗？</p>
+  <p class="faq-a">
+    如果库文件夹整个拷过去了，插件也在里面，不用重装，直接在设置里启用就行。
+    但令牌和「本地目录」的绑定是跟着机器走的，要重新填一次。
+  </p>
+
+  <p class="faq-q">装完想卸载？</p>
+  <p class="faq-a">
+    在设置里把插件关掉，然后把 <code class="mono">.obsidian/plugins/md-sync</code>
+    整个文件夹删掉就行。它不会留下任何东西在别处。
+  </p>
+</div>
+
+{% endblock %}
