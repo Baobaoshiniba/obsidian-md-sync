@@ -29,6 +29,9 @@ OUT_DIR = os.path.expanduser("~/Desktop")
 # 白名单：只有这几样进包
 FILES = ["manifest.json", "main.js", "styles.css", "安装说明.md"]
 
+# 社区目录要求 Release 上必须挂这三个文件（独立附件，不是 zip）
+RELEASE_ASSETS = ["main.js", "manifest.json", "styles.css"]
+
 # 兜底：任何情况下都不许进包
 FORBIDDEN = {"data.json", ".DS_Store", ".gitignore", "README.md"}
 
@@ -80,6 +83,14 @@ def main():
         cn = [n for n in names if any("\u4e00" <= c <= "\u9fff" for c in n)]
         print("\n没有 data.json / README.md    OK")
         print("中文文件名:", ", ".join(cn) if cn else "（无）")
+
+    # ── 社区目录还要求把这三个文件单独挂到 Release 上
+    print(f"\nRelease 需要单独上传的附件（tag 必须是 v{version}）：")
+    for n in RELEASE_ASSETS:
+        print(f"  {n}  {os.path.getsize(os.path.join(ROOT, n))} B")
+    print(f"\n  gh release create v{version} \\")
+    print(f"    {out_path} {' '.join(RELEASE_ASSETS)} \\")
+    print(f'    --title "v{version}" --notes "..."')
 
     return 0
 

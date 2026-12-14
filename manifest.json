@@ -1,9 +1,10 @@
 {
   "id": "md-sync",
-  "name": "MD 同步",
-  "version": "0.1.0",
+  "name": "MD Sync",
+  "version": "1.0.0",
   "minAppVersion": "1.4.0",
-  "description": "对着 md.good-say.com 手动挑选文件同步：先拉清单比出差异，再按目录勾选上传或下载。",
+  "description": "Selectively sync files with a remote vault: pull the manifest, compare differences, then choose which files to upload or download.",
   "author": "Weixin Liu",
+  "authorUrl": "https://github.com/Baobaoshiniba",
   "isDesktopOnly": false
 }

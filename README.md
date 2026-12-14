@@ -1,15 +1,46 @@
-# MD 同步（Obsidian 插件）
+# MD Sync · MD 同步
+
+Selectively sync files between your Obsidian vault and a remote vault. Pull the manifest,
+compare the differences, then choose which files to upload or download. **Nothing is
+modified until you confirm.**
 
 把 Obsidian 笔记库里的一部分文件，跟 `md.good-say.com` 上的仓库手动对着同步。
-
 先拉一份服务器清单，比出哪些文件不一样，再按目录勾选哪些传上去、哪些收下来。
 **确认之前它不会动任何文件。**
 
-[下载](../../releases/latest) · [安装说明](#安装) · [遇到问题](#遇到问题)
+[Download](../../releases/latest) · [Install](#install) · [Troubleshooting](#遇到问题)
+
+> **Not a replacement for Obsidian Sync.** This plugin talks to a self-hosted
+> server that you must have an account on. See [Disclosures](#disclosures) below.
 
 ---
 
-## 它解决什么问题
+## Disclosures
+
+Community directory policy requires the following to be stated clearly.
+
+**An account is required for full access.** This plugin connects to
+`md.good-say.com`, a vault server run by the plugin's author. Without an account
+and an access token, the plugin cannot do anything beyond opening its panel.
+
+**Network use.** The plugin sends HTTP requests to exactly one host, the server
+URL configured in settings (default `https://md.good-say.com`). Requests go out
+only when you open the panel or start a sync. It also allows pointing at a
+different WebDAV-compatible server in settings; in that case traffic goes to
+whatever host you configured. No other network requests are made.
+
+**Accessing files outside of Obsidian vaults.** No. The plugin only reads and
+writes files through Obsidian's own vault API, inside the vault it is loaded
+into. It never touches paths outside the vault, and it does not read your
+filesystem directly.
+
+**No telemetry.** No analytics, no crash reporting, no usage tracking, client-side
+or server-side. The only data that leaves your machine is the file content you
+explicitly chose to sync, plus what the server needs to authenticate you.
+
+---
+
+## 它解决什么问题 · What it solves
 
 在多台电脑之间同步笔记，常见做法是整库同步。但整库同步有两个麻烦：
 
@@ -20,7 +51,7 @@
 
 ---
 
-## 安装
+## Install · 安装
 
 ### 第 1 步：下载
 
@@ -72,7 +103,7 @@ md-sync/
 
 ---
 
-## 第一次使用
+## 第一次使用 · First run
 
 ### 1. 填访问令牌
 
@@ -118,7 +149,7 @@ md-sync/
 
 ---
 
-## 日常使用
+## 日常使用 · Daily use
 
 打开面板，它会**自动拉一次清单**。中间会显示「正在对比…」，文件多的仓库要几十秒。
 
@@ -160,7 +191,7 @@ md-sync/
 
 ---
 
-## 几条要知道的规则
+## 几条要知道的规则 · Rules to know
 
 **冲突不会自动解决。**
 两边都改过的文件会标出来，默认跳过。插件没能力替你判断哪个版本是你想要的——
@@ -182,7 +213,7 @@ md-sync/
 
 ---
 
-## 遇到问题
+## 遇到问题 · Troubleshooting
 
 **装完在插件列表里看不到**
 - 检查「受限模式」是不是还开着

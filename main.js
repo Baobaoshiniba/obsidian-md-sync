@@ -3331,7 +3331,11 @@ class SyncSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "MD 同步" });
+    // ★ 名字从 manifest 读，不写死（2026-12-14 提交社区目录前改）。
+    //   写死会漂：manifest 里改成 "MD Sync" 之后，这里还写着「MD 同步」，
+    //   用户在目录里看到的和装完看到的不是同一个名字。
+    //   兜底 "MD Sync"：manifest 还没读到时不能把 h2 画成空的。
+    containerEl.createEl("h2", { text: (this.plugin.manifest && this.plugin.manifest.name) || "MD Sync" });
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "对着 md.good-say.com 手动挑选文件同步。先拉清单比出差异，再勾选上传或下载。",
