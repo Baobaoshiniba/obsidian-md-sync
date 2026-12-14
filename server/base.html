@@ -1,0 +1,1601 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Obsidian 同步服务{% endblock %}</title>
+  <link rel="icon" href="{% static 'vaults/favicon.svg' %}" type="image/svg+xml">
+  <link rel="alternate icon" href="{% static 'vaults/favicon.ico' %}" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="{% static 'vaults/favicon-512.png' %}">
+  <meta name="theme-color" content="#141822">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("sync-theme");
+        if (!t) {
+          t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+            ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #0f1115; --panel: #171a21; --panel-2: #1c2029; --line: #262b36;
+      --fg: #e6e9ef; --muted: #9aa4b8; --faint: #7d879b;
+      --accent: #6f8cff; --accent-soft: #1f2740;
+      --danger: #f05a5a; --danger-strong: #cf3b3b; --danger-hover: #ad2b2b; --danger-fg: #ff9b9b; --ok: #3ecf8e; --warn: #e8b339;
+      --input-bg: #0d0f14; --code-bg: #0d0f14; --track: #20242e;
+      --tag-ok-line: #245a44; --tag-warn-line: #5a4a1e; --tag-bad-line: #5a2626;
+      --msg-ok-bg: #14301f; --msg-ok-fg: #8ae3b4;
+      --msg-err-bg: #331a1a; --msg-err-fg: #ff9b9b;
+      --shadow: 0 1px 2px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+    html[data-theme="light"] {
+      --bg: #f5f7fb; --panel: #ffffff; --panel-2: #f1f4fa; --line: #e2e7f0;
+      --fg: #1b2030; --muted: #5f6b80; --faint: #5f6b80;
+      --accent: #3b5bdb; --accent-soft: #e8edfd;
+      --danger: #cf3b3b; --danger-strong: #cf3b3b; --danger-hover: #ad2b2b; --danger-fg: #b3261e; --ok: #147a4c; --warn: #8f5f0f;
+      --input-bg: #ffffff; --code-bg: #f2f5fa; --track: #e6eaf2;
+      --tag-ok-line: #a8e0c6; --tag-warn-line: #ecd9a6; --tag-bad-line: #f0c2c2;
+      --msg-ok-bg: #e6f7ee; --msg-ok-fg: #14714a;
+      --msg-err-bg: #fdecec; --msg-err-fg: #b52b2b;
+      --shadow: 0 1px 3px rgba(16,24,40,.08);
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg);
+      font: 16px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header { border-bottom: 1px solid var(--line); background: var(--panel);
+      position: sticky; top: 0; z-index: 20; }
+    .nav { max-width: 1080px; margin: 0 auto; padding: 12px 20px;
+      display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { font-weight: 600; letter-spacing: .3px; }
+    .nav a.navlink { color: var(--muted); font-size: 15px; }
+    .nav a.navlink:hover { color: var(--fg); text-decoration: none; }
+    .nav .spacer { flex: 1; }
+    .nav .who { color: var(--muted); font-size: 15px; }
+    main { max-width: 1080px; margin: 24px auto 60px; padding: 0 20px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 18px; margin: 26px 0 12px; }
+    h3 { font-size: 16px; margin: 0 0 10px; }
+    .sub { color: var(--muted); font-size: 15px; margin-bottom: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--line);
+      border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow); }
+    .card + .card { margin-top: 14px; }
+    .grid { display: grid; gap: 14px; }
+    .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    /* 指标条：管理区顶部的几个数字收成一行小字，不和主内容抢面积 */
+    .statbar { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline;
+      color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+    .statbar .n { display: inline-flex; align-items: baseline; gap: 2px; }
+    .statbar .v { color: var(--fg); font-size: 16px; font-weight: 600; margin-right: 2px; }
+    .statbar .d { color: var(--faint); }
+    /* 折叠卡：次要表单默认收起，点开才占地方 */
+    .fold { background: var(--panel); border: 1px solid var(--line);
+      border-radius: 10px; box-shadow: var(--shadow); margin: 0 0 18px; }
+    .fold > summary { list-style: none; cursor: pointer; padding: 13px 18px;
+      font-size: 15px; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+    .fold > summary::-webkit-details-marker { display: none; }
+    .fold > summary .pm { color: var(--muted); font-weight: 600; width: 10px; }
+    .fold:not([open]) > summary .pm::before { content: "+"; }
+    .fold[open] > summary .pm::before { content: "\2212"; }
+    .fold > summary:hover { background: var(--panel-2); border-radius: 10px; }
+    .fold[open] > summary { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+    .fold > .fold-body { padding: 16px 18px; }
+    .fold > summary .sum-hint { color: var(--faint); font-size: 14px; margin-left: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
+      vertical-align: middle; }
+    th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--panel-2); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px;
+      word-break: break-all; }
+    /* 表格里的时间戳：13px 等宽 + 不换行，避免窄列被 break-all 拆成两行 */
+    .t-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+      white-space: nowrap; word-break: keep-all; font-variant-numeric: tabular-nums; }
+    /* 表格行内的紧凑元素：徽标/短按钮统一 12-13px，保证一行放得下 */
+    .chip { display: inline-block; cursor: pointer; font-size: 12px; line-height: 1.5;
+      color: var(--muted); border: 1px solid var(--line); border-radius: 20px;
+      padding: 0 7px; white-space: nowrap; }
+    .chip:hover { border-color: var(--accent); color: var(--fg); }
+    summary.chip { list-style: none; }
+    summary.chip::-webkit-details-marker { display: none; }
+    /* 行内折叠：默认不占额外行，展开后就地加宽（表格可横向滚动，不会撑高行） */
+    details.inl { display: inline-block; }
+    details.inl > summary { list-style: none; }
+    details.inl > summary::-webkit-details-marker { display: none; }
+    details.inl[open] > .inl-body { display: inline-flex; gap: 6px; align-items: center;
+      margin-left: 6px; flex-wrap: nowrap; }
+    details.inl > .inl-body { display: none; }
+    .btn-xs { padding: 2px 8px; font-size: 12px; border-radius: 6px; }
+    /* 表格操作列：三个动作压成一行 */
+    .act-row { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+    /* 展开某个动作时才允许换行，让表单独占一行，避免把表格撑宽 */
+    .act-row:has(details[open]) { flex-wrap: wrap; }
+    .act-row > details, .act-row > form { flex: 0 0 auto; margin: 0; }
+    /* details 未展开时其内容在部分浏览器仍参与布局，显式隐藏以免撑高表格行 */
+    .act-row details:not([open]) > :not(summary) { display: none; }
+    .act-row summary, .act-row button { white-space: nowrap; }
+    /* 操作按钮与折叠开关等高同字号，避免一行里高低不齐 */
+    .act-row button { padding: 2px 8px; font-size: 13px; line-height: 20.8px; border-radius: 7px; }
+    .act-row button.ghost { border: 1px solid var(--line); }
+    .act-row summary { cursor: pointer; display: inline-block; font-size: 13px;
+      border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px;
+      white-space: nowrap; user-select: none; }
+    .act-row summary:hover { border-color: var(--accent); }
+    .act-row details[open] > summary { border-color: var(--accent); }
+    .act-row details[open] { flex: 1 1 100%; }
+    .act-row .act-form { display: flex; gap: 6px; align-items: center; margin: 6px 0 0;
+      flex-wrap: nowrap; width: 100%; }
+    .act-row .act-form input { width: 118px; min-width: 0; flex: 1 1 auto;
+      font-size: 13px; padding: 3px 7px; min-height: 0; height: 28px; }
+    .act-row .act-form button { flex: 0 0 auto; }
+    .act-row details > div { max-width: 100%; }
+    /* 行内信息弹窗：表格里放不下的明细（如某人的全部仓库）用模态展示，不撑行不横向滚 */
+    dialog.vdlg { border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+      color: var(--fg); padding: 16px 18px; min-width: 380px; max-width: min(560px, 92vw);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, .35); }
+    dialog.vdlg::backdrop { background: rgba(0, 0, 0, .45); }
+    .vdlg-head { display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 8px; font-size: 15px; }
+    .vdlg-list { max-height: 56vh; overflow-y: auto; }
+    .vdlg-it { display: flex; align-items: center; gap: 8px; padding: 7px 0;
+      border-bottom: 1px solid var(--line); }
+    .vdlg-it:last-child { border-bottom: 0; }
+    .vdlg-it > a:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; }
+    .muted { color: var(--muted); }
+    .faint { color: var(--faint); font-weight: 500; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 20px;
+      border: 1px solid var(--line); font-size: 14px; color: var(--muted);
+      white-space: nowrap; }
+    .tag.ok { color: var(--ok); border-color: var(--tag-ok-line); }
+    .tag.warn { color: var(--warn); border-color: var(--tag-warn-line); }
+    .tag.bad { color: var(--danger-fg); border-color: var(--tag-bad-line); }
+    .tag.info { color: var(--accent); border-color: var(--accent); border-style: solid; }
+    input, select, button { font: inherit; }
+    @media (max-width: 560px) {
+      input[type=text], input[type=password], input[type=search], input[type=number], select, textarea {
+        max-width: 100%; }
+    }
+    input[type=text], input[type=password], input[type=search], input[type=number], select, textarea {
+      background: var(--input-bg); border: 1px solid var(--line); color: var(--fg);
+      padding: 7px 10px; border-radius: 7px; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    button { background: var(--accent); color: #fff; border: 0; padding: 7px 14px;
+      border-radius: 7px; cursor: pointer; }
+    button:hover { filter: brightness(1.06); }
+    button.ghost { background: transparent; border: 1px solid var(--line); color: var(--fg); }
+    button.danger { background: var(--danger-strong); color: #fff; font-weight: 500; }
+    button.danger:hover { background: var(--danger-hover); filter: none; }
+    /* 小按钮的尺寸统一在这里定，下面 449 行那段只负责抬升/阴影/圆角令牌。
+       ★ 坑：以前 `.btn-sm` 同时命中 <button class="btn-sm"> 和 <a class="btn-sm">，
+       而 a.btn-sm 在 458 行又单独写了 padding: 6px 12px —— 结果是同样一个类名，
+       放在按钮上和放在链接上高矮不一样，并排放就歪。现在两边共用这一条。 */
+    button.sm, button.btn-sm, a.btn-sm {
+      padding: 4px 10px; font-size: 13px; line-height: 20px; }
+    a.btn-sm { display: inline-block; border: 1px solid var(--line); color: var(--fg);
+      background: var(--panel); text-decoration: none; }
+    a.btn-sm:hover { text-decoration: none; background: var(--panel-2); border-color: var(--accent); }
+    a.btn-sm.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .msg { position: relative; padding: 9px 40px 9px 14px; border-radius: 8px; margin-bottom: 10px;
+      font-size: 15px; transition: opacity .28s ease, transform .28s ease; }
+    .msg.dismissed { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+    .msg-x { position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
+      width: 22px; height: 22px; line-height: 20px; padding: 0; border: 0; border-radius: 6px;
+      background: transparent; color: inherit; opacity: .5; font-size: 16px; cursor: pointer; }
+    .msg-x:hover { opacity: 1; background: rgba(127, 127, 127, .18); }
+    .msg.success { background: var(--msg-ok-bg); color: var(--msg-ok-fg); }
+    .msg.error { background: var(--msg-err-bg); color: var(--msg-err-fg); }
+    .msg.info { background: var(--accent-soft); color: var(--fg); }
+    .msg.warning { background: transparent; border: 1px solid var(--tag-warn-line); color: var(--warn); }
+    .pager { margin-top: 16px; display: flex; gap: 8px; align-items: center;
+      color: var(--muted); font-size: 15px; flex-wrap: wrap; }
+    .pager a, .pager span.cur { padding: 4px 10px; border-radius: 6px;
+      border: 1px solid var(--line); }
+    .pager span.cur { background: var(--accent-soft); color: var(--fg); border-color: var(--accent); }
+    .pager a:hover { text-decoration: none; background: var(--panel-2); }
+    .empty { color: var(--muted); padding: 26px 0; text-align: center; }
+    code.url { background: var(--code-bg); border: 1px solid var(--line); padding: 2px 8px;
+      border-radius: 6px; }
+    pre.note-body { background: var(--code-bg); border: 1px solid var(--line);
+      border-radius: 8px; padding: 14px 16px; overflow: auto; max-height: 60vh;
+      white-space: pre-wrap; word-break: break-word; font-size: 15px; line-height: 1.7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* 统计卡 */
+    .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      padding: 14px 16px; box-shadow: var(--shadow); }
+    .stat .k { color: var(--muted); font-size: 14px; }
+    .stat .v { font-size: 24px; font-weight: 600; margin-top: 4px; }
+    .stat .v small { font-size: 14px; font-weight: 400; color: var(--faint); }
+
+    /* 头像叠层 */
+    .avatars { display: flex; align-items: center; }
+    .avatar { width: 26px; height: 26px; border-radius: 50%; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 14px; font-weight: 600;
+      color: #fff; background: var(--accent); border: 2px solid var(--panel);
+      margin-left: -8px; text-transform: uppercase; }
+    .avatar:first-child { margin-left: 0; }
+    .avatar.owner { background: var(--ok); }
+    .avatar.more { background: var(--panel-2); color: var(--muted);
+      border-color: var(--line); font-size: 13px; }
+    /* 头像：有图就铺满圆形，没图回落首字母 */
+    .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .avatar-md { width: 44px; height: 44px; font-size: 18px; margin: 0; border-width: 0; flex: none; }
+    .avatar-lg { width: 52px; height: 52px; font-size: 21px; margin: 0; border-width: 0; flex: none;
+      box-shadow: var(--shadow); }
+    /* 账号资料编辑面板：虚线细框，重量明显低于卡片，默认收起也不抢位置 */
+    .pe-panel { border: 1px dashed var(--line); border-radius: 10px; background: var(--panel);
+      padding: 14px 16px; margin: 14px 0 18px; }
+    .pe-grid { display: grid; grid-template-columns: 56px 1fr; gap: 12px 14px; align-items: center;
+      max-width: 560px; }
+    .pe-k { color: var(--muted); font-size: 14px; }
+    .pe-pic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pe-tip { font-size: 13px; }
+    .pe-file { cursor: pointer; margin: 0; }
+    .pe-file input[type=file] { display: none; }
+    .pe-clear { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; }
+    .pe-act { display: flex; gap: 8px; margin-top: 14px; }
+    /* 深色下 --line 与 --panel 太接近，纯幽灵按钮几乎看不清；只给「编辑资料」描一道低调的边 */
+    a.btn-sm.pe-edit { border-color: color-mix(in srgb, var(--accent) 46%, var(--line)); }
+    a.btn-sm.pe-edit:hover { border-color: var(--accent); }
+    @media (max-width: 560px) {
+      .pe-grid { grid-template-columns: 1fr; gap: 6px; }
+      .pe-k { margin-top: 6px; }
+    }
+
+    /* 顶部 tabs */
+    .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 18px;
+      border-bottom: 1px solid var(--line); }
+    .tabs a { padding: 8px 14px; font-size: 15px; color: var(--muted); border-radius: 8px 8px 0 0;
+      border-bottom: 2px solid transparent; }
+    .tabs a:hover { color: var(--fg); text-decoration: none; background: var(--panel-2); }
+    .tabs a.active { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+
+    /* 主题切换 */
+    .theme-btn { background: transparent; border: 1px solid var(--line); color: var(--muted);
+      padding: 4px 10px; border-radius: 7px; font-size: 14px; cursor: pointer; }
+    .theme-btn:hover { color: var(--fg); background: var(--panel-2); }
+
+    /* 提示条 */
+    .hint { border-left: 3px solid var(--accent); background: var(--accent-soft);
+      padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 15px; color: var(--fg);
+      margin: 12px 0; }
+    .hint.warn { border-left-color: var(--warn); background: transparent;
+      border: 1px solid var(--tag-warn-line); border-left-width: 3px; }
+    .breadcrumb { font-size: 15px; color: var(--muted); margin-bottom: 6px; }
+    .breadcrumb a { color: var(--muted); }
+    .breadcrumb a:hover { color: var(--fg); }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin-bottom: 12px; }
+    .toolbar .grow { flex: 1; min-width: 160px; }
+    .toolbar input[type=search] { width: 100%; }
+
+    /* 笔记列表 */
+    .note-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px;
+      border-bottom: 1px solid var(--line); }
+    .note-row:last-child { border-bottom: none; }
+    .note-row .icon { width: 28px; height: 28px; border-radius: 7px; flex: 0 0 28px;
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+      background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+    .note-row .main { flex: 1; min-width: 0; }
+    .note-row .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; }
+    .note-row .path { color: var(--faint); font-size: 14px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; }
+    .note-row .meta { color: var(--muted); font-size: 14px; white-space: nowrap;
+      text-align: right; }
+    /* --- SVG 图标：全部内联 sprite，不依赖字体/外链/emoji --- */
+    .ico { width: 15px; height: 15px; flex: 0 0 auto; fill: none;
+      stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+      stroke-linejoin: round; vertical-align: -2px; }
+    .ico.lg { width: 18px; height: 18px; }
+    .ico.sm { width: 13px; height: 13px; }
+    .ico.brand { width: 20px; height: 20px; stroke-width: 1.6; color: var(--accent); }
+    .brand { display: inline-flex; align-items: center; gap: 7px; }
+    .navlink { display: inline-flex; align-items: center; gap: 5px; }
+    .navlink.who-link { color: var(--fg); font-weight: 500; }
+    .tabs a { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ico { display: inline-flex; align-items: center; gap: 6px; }
+    .icon-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border: 1px solid var(--line); border-radius: 7px; background: transparent;
+      color: var(--muted); font-size: 14px; cursor: pointer; }
+    .icon-btn:hover { color: var(--fg); background: var(--panel-2); text-decoration: none; }
+    .icon-btn.danger { background: var(--danger-strong); border-color: var(--danger-strong);
+      color: #fff; font-weight: 500; }
+    .icon-btn.danger:hover { background: var(--danger-hover); border-color: var(--danger-hover);
+      color: #fff; }
+    .stat .k { display: inline-flex; align-items: center; gap: 5px; }
+
+    /* --- 目录树（笔记结构 / 快照回溯共用） --- */
+    .tree { font-size: 15px; }
+    .tree details { margin: 0; }
+    .tree summary { list-style: none; cursor: pointer; display: flex; align-items: center;
+      gap: 7px; padding: 5px 6px; border-radius: 6px; color: var(--fg); }
+    .tree summary::-webkit-details-marker { display: none; }
+    .tree summary:hover { background: var(--panel-2); }
+    .tree .caret { width: 10px; height: 10px; flex: 0 0 auto; color: var(--faint);
+      transition: transform .12s ease; }
+    .tree details[open] > summary .caret { transform: rotate(90deg); }
+    .tree .tree-body { margin-left: 18px; padding-left: 10px;
+      border-left: 1px dashed var(--line); }
+    .tree .tree-file { display: flex; align-items: center; gap: 7px; padding: 4px 6px;
+      border-radius: 6px; color: var(--fg); }
+    .tree .tree-file:hover { background: var(--panel-2); text-decoration: none; }
+    .tree .tree-file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree .tree-file .mt { margin-left: auto; color: var(--faint); font-size: 13px;
+      white-space: nowrap; }
+    .tree .count { color: var(--faint); font-size: 13px; }
+    .tree-root-files { margin-top: 4px; }
+
+    /* --- 笔记页：提示条收成单行，不再用色块抢镜 --- */
+    .hint.slim { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      border-left-width: 2px; background: none; padding: 1px 0 1px 10px;
+      margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+    .hint.slim .ico { color: var(--faint); }
+    .hint.slim b { color: var(--fg); font-weight: 500; }
+    .hint.slim a { margin-left: auto; font-size: 14px; }
+
+    /* --- 笔记页：视图切换 / 类型筛选 / 搜索压成一层，少一层控件就少一层干扰 --- */
+    .filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      margin: 0 0 12px; }
+    .vswitch { display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .vswitch a { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px;
+      border-radius: 6px; font-size: 14px; color: var(--muted); }
+    .vswitch a:hover { color: var(--fg); text-decoration: none; }
+    .vswitch a.on { background: var(--panel-2); color: var(--fg); font-weight: 500; }
+    .filter-row .sep { width: 1px; height: 16px; background: var(--line); }
+    .filter-row .tag { font-size: 14px; }
+    .filter-row .inline-search { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+    .filter-row .inline-search input[type=search] { width: 190px; }
+
+    /* --- 结构树：读作索引，不读作内容（字号、行高、容器都降一级） --- */
+    .tree-index .card { background: transparent; box-shadow: none; padding: 10px 14px; }
+    .tree-index .tree { font-size: 13.5px; }
+    .tree-index .tree summary { padding: 3px 6px; font-weight: 500; }
+    .tree-index .tree summary .ico:not(.caret) { color: var(--muted); }
+    .tree-index .tree .count { font-size: 12.5px; font-weight: 400; }
+    .tree-index .tree .tree-body { border-left: none; margin-left: 15px; padding-left: 0; }
+    .tree-index .tree .tree-file { padding: 2px 6px; }
+    .tree-index .tree .tree-file .nm { color: var(--fg); font-weight: 400; }
+    .tree-index .tree .tree-file .ico { color: var(--faint); }
+    .tree-index .tree .tree-file .mt { display: none; }
+
+    @media (max-width: 640px) {
+      .hint.slim a { margin-left: 0; }
+      .filter-row .inline-search { margin-left: 0; width: 100%; }
+      .filter-row .inline-search input[type=search] { width: 100%; }
+    }
+
+    @media (max-width: 640px) {
+      .note-row .meta { display: none; }
+      .nav { gap: 10px; }
+    }
+
+    /* --- 导航：单行不换行，管理入口收进下拉 --- */
+    .nav { max-width: 1180px; gap: 14px; flex-wrap: nowrap; }
+    .nav-main { display: flex; align-items: center; gap: 14px; }
+    .nav .brand { white-space: nowrap; }
+    .navlink { white-space: nowrap; }
+    .nav-menu { position: relative; }
+    .nav-menu > summary { list-style: none; cursor: pointer; color: var(--muted);
+      display: inline-flex; align-items: center; gap: 5px; font-size: 15px; }
+    .nav-menu > summary::-webkit-details-marker { display: none; }
+    .nav-menu > summary:hover, .nav-menu[open] > summary { color: var(--fg); }
+    .nav-menu .caret { width: 11px; height: 11px; transition: transform .12s ease; }
+    .nav-menu[open] .caret { transform: rotate(180deg); }
+    .menu-panel { position: absolute; left: 0; top: calc(100% + 10px); min-width: 172px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 10px 26px rgba(0,0,0,.28); padding: 6px; z-index: 40;
+      display: flex; flex-direction: column; }
+    .menu-panel a { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+      border-radius: 7px; font-size: 15px; color: var(--muted); white-space: nowrap; }
+    .menu-panel a:hover { background: var(--panel-2); color: var(--fg); text-decoration: none; }
+    /* 宽表格：容器内横向滚动，避免挤压换行 */
+    .card.scroll-x { overflow-x: auto; }
+    .card.scroll-x table { min-width: 680px; }
+    @media (max-width: 760px) {
+      .nav { gap: 10px; padding: 10px 14px; overflow-x: auto; scrollbar-width: none; }
+      .nav::-webkit-scrollbar { display: none; }
+      .nav .brand-text { display: none; }
+    }
+
+    /* ===== 视觉刷新 v2：统一圆角 / 分层阴影 / 克制动效 ===== */
+    :root {
+      --t: .18s cubic-bezier(.22,.8,.24,1);
+      --radius: 14px; --radius-sm: 9px;
+      --ring: 0 0 0 3px rgba(111,140,255,.3);
+      --shadow-1: 0 1px 2px rgba(0,0,0,.3), 0 6px 16px -12px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05);
+      --shadow-2: 0 12px 26px -14px rgba(0,0,0,.72), 0 2px 8px rgba(0,0,0,.24);
+      --sheen: rgba(255,255,255,.16);
+      --glow-a: rgba(111,140,255,.16); --glow-b: rgba(139,92,246,.13);
+    }
+    html[data-theme="light"] {
+      --ring: 0 0 0 3px rgba(59,91,219,.18);
+      --shadow-1: 0 1px 2px rgba(16,24,40,.06), 0 6px 16px -10px rgba(16,24,40,.16), inset 0 1px 0 rgba(255,255,255,.9);
+      --shadow-2: 0 14px 30px -16px rgba(16,24,40,.35), 0 2px 8px rgba(16,24,40,.07);
+      --sheen: rgba(255,255,255,.7);
+      --glow-a: rgba(59,91,219,.1); --glow-b: rgba(139,92,246,.09);
+    }
+    body {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(920px 440px at 8% -10%, var(--glow-a), transparent 70%),
+        radial-gradient(780px 400px at 102% -4%, var(--glow-b), transparent 72%);
+      background-repeat: no-repeat; background-attachment: fixed;
+    }
+    h1 { font-size: 27px; font-weight: 650; letter-spacing: -.02em; }
+    h2 { font-size: 19px; font-weight: 600; letter-spacing: -.012em; }
+    ::selection { background: var(--accent); color: #fff; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--track); border-radius: 8px;
+      border: 2px solid transparent; background-clip: content-box; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--line); background-clip: content-box; }
+
+    /* 按钮：悬停轻抬 + 分层阴影，按下回弹，键盘聚焦光环 */
+    button, a.btn-sm, .icon-btn, .theme-btn, .pager a, .pager span.cur, .tabs a {
+      transition: transform var(--t), box-shadow var(--t), background-color var(--t),
+                  border-color var(--t), color var(--t), filter var(--t); }
+    /* ★ 这里只管「长什么样」，不要再写 padding / font-size ——
+       一是会和 176 行那段打架（两处都设 padding，谁在下面就覆盖谁，改一次忘一处就会歪），
+       二是会顶掉上面小按钮的尺寸。 */
+    button { border-radius: var(--radius-sm); font-weight: 500;
+      box-shadow: 0 1px 2px rgba(0,0,0,.22), inset 0 1px 0 var(--sheen); }
+    button:hover { transform: translateY(-1px); filter: brightness(1.06);
+      box-shadow: var(--shadow-2); }
+    button:active { transform: translateY(0) scale(.985); filter: brightness(.98);
+      box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    button.ghost { box-shadow: none; }
+    button.ghost:hover { border-color: var(--accent); background: var(--panel-2); color: var(--fg); }
+    button.danger:hover { filter: brightness(1.08); }
+    a.btn-sm { border-radius: 8px; font-weight: 500; display: inline-block;
+      border: 1px solid var(--line); color: var(--fg); background: var(--panel);
+      box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 var(--sheen); }
+    a.btn-sm:hover { transform: translateY(-1px); box-shadow: var(--shadow-2);
+      background: var(--panel-2); border-color: var(--accent); }
+    a.btn-sm:active { transform: translateY(0) scale(.985); }
+    a.btn-sm.primary { box-shadow: 0 2px 10px -2px rgba(111,140,255,.55),
+      inset 0 1px 0 var(--sheen); }
+    .icon-btn { border-radius: 8px; }
+    .icon-btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .icon-btn .ico { transition: transform var(--t); }
+    .icon-btn:hover .ico { transform: scale(1.1); }
+    .theme-btn:hover { transform: translateY(-1px); }
+    :where(button, a.btn-sm, .icon-btn, .theme-btn, input, select, textarea):focus-visible {
+      outline: none; box-shadow: var(--ring); }
+
+    /* 卡片：更松的内距与柔和分层阴影；统计卡悬停微浮 */
+    .card { border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-1); }
+    .stat { border-radius: var(--radius); padding: 15px 17px; box-shadow: var(--shadow-1);
+      transition: transform var(--t), box-shadow var(--t), border-color var(--t); }
+    .stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-2);
+      border-color: var(--track); }
+    .stat .v { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+    /* 表格：表头底色分区，行悬停过渡更轻 */
+    th { background: var(--panel-2); color: var(--muted); font-weight: 600;
+      font-size: 14px; letter-spacing: .02em; padding: 10px; }
+    td { padding: 11px 10px; }
+    tbody tr { transition: background-color var(--t); }
+
+    /* 表单控件：聚焦描边 + 柔光环 */
+    input[type=text], input[type=password], input[type=search], input[type=number],
+    select, textarea { border-radius: var(--radius-sm);
+      transition: border-color var(--t), box-shadow var(--t), background-color var(--t); }
+    input:focus, select:focus, textarea:focus { outline: none; box-shadow: var(--ring); }
+    .msg { border-radius: 10px; }
+    .hint { border-radius: 0 10px 10px 0; }
+
+    /* 导航：链接胶囊悬停，下拉面板细腻弹入 */
+    .navlink { padding: 6px 10px; border-radius: 8px; }
+    .navlink:hover { background: var(--panel-2); text-decoration: none; }
+    .menu-panel { border-radius: 12px; box-shadow: var(--shadow-2);
+      transform-origin: top left; animation: v2-pop .16s cubic-bezier(.22,.8,.24,1); }
+    @keyframes v2-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+    .tabs a:hover { text-decoration: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important; }
+    }
+
+    /* ===== 精修 v2.1：表头分区、表单高度、卡片标题节奏 ===== */
+    :root { --th-bg: #1f2431; }
+    html[data-theme="light"] { --th-bg: #eef2f9; }
+    th { background: var(--th-bg); }
+    table th:first-child { border-top-left-radius: 9px; }
+    table th:last-child { border-top-right-radius: 9px; }
+    input[type=text], input[type=password], input[type=search], input[type=number], select {
+      min-height: 38px; padding: 8px 11px; }
+    textarea { padding: 10px 11px; }
+    .card > h2:first-child, .card > h1:first-child { margin-top: 0; }
+    .stat .v { font-size: 27px; font-weight: 650; }
+    .stat .k { letter-spacing: .01em; }
+
+    /* 宽表格卡片：容器内横向滚动，避免窄屏挤压或溢出 */
+    .card:has(> table) { overflow-x: auto; }
+    @media (max-width: 640px) {
+      .card:has(> table) > table { min-width: 540px; }
+    }
+  
+    /* ===== 动效增强 v3：入场 / 光斑跟随 / 涟漪 / 数字滚动 / 行强调 ===== */
+    :root {
+      --mo-fast: .16s cubic-bezier(.22,.8,.24,1);
+      --mo-mid: .34s cubic-bezier(.22,.8,.24,1);
+      --mo-slow: .62s cubic-bezier(.16,.84,.28,1);
+      --mo-spot: rgba(111,140,255,.18);
+      --mo-row: rgba(111,140,255,.07);
+    }
+    html[data-theme="light"] {
+      --mo-spot: rgba(59,91,219,.11);
+      --mo-row: rgba(59,91,219,.06);
+    }
+
+    /* 1) 入场：分块上浮淡入（.mo-anim 由脚本添加，脚本失效时内容照常可见） */
+    html.mo-anim .mo-rv:not(.mo-in) { opacity: 0; }
+    html.mo-anim .mo-rv.mo-in { animation: mo-up .64s var(--mo-slow) both; }
+    @keyframes mo-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+    /* 2) 标题下落 */
+    html.mo-anim main > h1 { animation: mo-drop .52s var(--mo-slow) both; }
+    html.mo-anim main > .sub { animation: mo-drop .58s var(--mo-slow) .04s both; }
+    @keyframes mo-drop { from { opacity: 0; transform: translateY(-10px); } }
+
+    /* 3) 卡片 / 统计卡：鼠标光斑跟随 + 悬停轻抬 */
+    .card, .stat { position: relative; }
+    .card { transition: transform var(--mo-mid), box-shadow var(--mo-mid), border-color var(--mo-mid); }
+    .card:hover, .stat:hover { border-color: var(--track); }
+    .card::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit;
+      pointer-events: none; opacity: 0; transition: opacity var(--mo-mid);
+      background: radial-gradient(240px 240px at var(--mx, 50%) var(--my, 0%), var(--mo-spot), transparent 72%);
+      clip-path: inset(0 round var(--radius));
+    }
+    .card:hover::before { opacity: 1; }
+    .stat .v { transition: color var(--mo-mid), transform var(--mo-mid); }
+    .stat:hover .v { color: var(--accent); transform: translateY(-1px); }
+    .stat .ico, .card > h2 .ico { transition: transform var(--mo-mid); }
+    .stat:hover .ico { transform: scale(1.12) rotate(-6deg); }
+
+    /* 4) 按钮涟漪 */
+    button, a.btn-sm, .icon-btn, .theme-btn, .pager a, .pager span.cur, .tabs a { position: relative; overflow: hidden; }
+    .mo-ripple {
+      position: absolute; border-radius: 50%; pointer-events: none;
+      background: currentColor; opacity: .26; transform: scale(0);
+      animation: mo-ripple .58s cubic-bezier(.2,.7,.3,1) forwards;
+    }
+    @keyframes mo-ripple { to { transform: scale(2.6); opacity: 0; } }
+
+    /* 5) 表格：行入场 + 悬停左侧强调条 */
+    html.mo-anim tbody tr { animation: mo-row .44s var(--mo-slow) both; }
+    html.mo-anim tbody tr:nth-child(1) { animation-delay: .02s; }
+    html.mo-anim tbody tr:nth-child(2) { animation-delay: .05s; }
+    html.mo-anim tbody tr:nth-child(3) { animation-delay: .08s; }
+    html.mo-anim tbody tr:nth-child(4) { animation-delay: .11s; }
+    html.mo-anim tbody tr:nth-child(5) { animation-delay: .14s; }
+    html.mo-anim tbody tr:nth-child(6) { animation-delay: .17s; }
+    html.mo-anim tbody tr:nth-child(7) { animation-delay: .20s; }
+    html.mo-anim tbody tr:nth-child(8) { animation-delay: .23s; }
+    html.mo-anim tbody tr:nth-child(9) { animation-delay: .26s; }
+    html.mo-anim tbody tr:nth-child(n+10) { animation-delay: .29s; }
+    @keyframes mo-row { from { opacity: 0; transform: translateY(7px); } }
+    tbody tr td:first-child { box-shadow: inset 2px 0 0 transparent; transition: box-shadow var(--mo-fast); }
+    tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+    tbody tr:hover { background: var(--mo-row); }
+
+    /* 6) 消息条侧滑入场 */
+    .msg { animation: mo-slide .44s var(--mo-slow) both; }
+    @keyframes mo-slide { from { opacity: 0; transform: translateX(-16px); } }
+
+    /* 7) 品牌标识悬停转动 */
+    .brand .ico { transition: transform var(--mo-mid); }
+    .brand:hover .ico { transform: rotate(18deg) scale(1.08); }
+    .brand-text { transition: letter-spacing var(--mo-mid), color var(--mo-mid); }
+    .brand:hover .brand-text { letter-spacing: .3px; color: var(--fg); }
+
+    /* 8) 下拉菜单项依次淡入 */
+    .menu-panel a { animation: mo-item .28s var(--mo-fast) both; }
+    .menu-panel a:nth-child(2) { animation-delay: .03s; }
+    .menu-panel a:nth-child(3) { animation-delay: .06s; }
+    .menu-panel a:nth-child(4) { animation-delay: .09s; }
+    .menu-panel a:nth-child(5) { animation-delay: .12s; }
+    .menu-panel a:nth-child(6) { animation-delay: .15s; }
+    @keyframes mo-item { from { opacity: 0; transform: translateY(-5px); } }
+
+    /* 9) 顶部加载进度条（每次整页加载播放一次） */
+    .mo-bar {
+      position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 9999;
+      transform-origin: 0 50%; transform: scaleX(0); pointer-events: none;
+      background: linear-gradient(90deg, #6f8cff, #8b5cf6, #ec4899);
+      animation: mo-bar 1.05s cubic-bezier(.22,.8,.24,1) forwards;
+    }
+    @keyframes mo-bar {
+      0% { transform: scaleX(0); opacity: 1; }
+      72% { transform: scaleX(.92); opacity: 1; }
+      100% { transform: scaleX(1); opacity: 0; }
+    }
+
+    /* 10) 正文链接：下划线自左滑出 */
+    main p a, main li a, main .sub a {
+      background-image: linear-gradient(var(--accent), var(--accent));
+      background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 1px;
+      transition: background-size var(--mo-mid), color var(--mo-mid);
+    }
+    main p a:hover, main li a:hover, main .sub a:hover { background-size: 100% 1px; }
+
+    /* 11) 导航滚动浮起阴影 */
+    .nav { transition: box-shadow var(--mo-mid), background-color var(--mo-mid); }
+    .nav.mo-stuck { box-shadow: 0 12px 26px -20px rgba(0,0,0,.95), inset 0 -1px 0 var(--line); }
+
+    @media (prefers-reduced-motion: reduce) {
+      html.mo-anim .mo-rv, html.mo-anim .mo-rv.mo-in { opacity: 1 !important; transform: none !important; }
+      .msg, .menu-panel a, html.mo-anim tbody tr { animation: none !important; }
+      .mo-ripple { display: none !important; }
+    }
+    /* ===== 侧边导航布局：左侧固定栏 + 内容区内嵌切换 ===== */
+    :root { --side-w: 246px; }
+    .app { display: block; }
+    body.sided .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr);
+      align-items: start; min-height: 100vh; }
+    .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+      padding: 16px 12px 14px; overflow-y: auto; z-index: 30;
+      background: var(--panel);
+      background: linear-gradient(180deg,
+        color-mix(in srgb, var(--panel) 96%, var(--bg)) 0%,
+        color-mix(in srgb, var(--panel) 82%, var(--bg)) 100%);
+      border-right: 1px solid var(--line); scrollbar-width: thin; }
+    .side-brand { display: flex; align-items: center; gap: 9px; padding: 6px 10px 14px;
+      color: var(--fg); font-weight: 600; letter-spacing: .2px; }
+    .side-brand:hover { text-decoration: none; }
+    .side-brand .brand-text { font-size: 15.5px; }
+    .side-group { margin: 14px 0 4px; padding: 0 11px; font-size: 12px; font-weight: 600;
+      letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+    .side-link { display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+      margin-bottom: 2px; border-radius: 10px; font-size: 15.5px; color: var(--muted);
+      border: 1px solid transparent; position: relative;
+      transition: background var(--t), color var(--t), transform var(--t); }
+    .side-link > .ico { flex: 0 0 auto; color: var(--faint); transition: color var(--t); }
+    .side-link .badge { margin-left: auto; font-size: 12.5px; color: var(--faint);
+      padding: 0 7px; border: 1px solid var(--line); border-radius: 20px; }
+    .side-link:hover { background: var(--panel-2); color: var(--fg); text-decoration: none;
+      transform: translateX(1px); }
+    .side-link:hover > .ico { color: var(--fg); }
+    .side-link.active { color: var(--fg); font-weight: 600;
+      background: var(--accent-soft);
+      background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+      border-color: color-mix(in srgb, var(--accent) 38%, transparent); }
+    .side-link.active > .ico { color: var(--accent); }
+    .side-link.active::before { content: ""; position: absolute; left: -12px; top: 9px;
+      bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent); }
+    .side-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+    .side-user { display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+      border-radius: 10px; color: var(--fg); }
+    .side-user:hover { background: var(--panel-2); text-decoration: none; }
+    .side-avatar { width: 27px; height: 27px; border-radius: 50%; display: grid;
+      place-items: center; flex: 0 0 auto; font-size: 13px; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line);
+      overflow: hidden; }
+    .side-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .side-user .nm { font-size: 15px; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; }
+    .side-acts { display: flex; align-items: center; justify-content: flex-end;
+      gap: 6px; padding: 6px 2px 0; }
+    .side-acts form { margin: 0; }
+    /* 侧栏窄，两枚都是「看一眼就懂」的操作：换成图标，文字改成 title/aria-label。
+       ★ 坑：按钮类名里带着 .sm 和 .ghost，会先吃 176 行的 4px 10px，
+       再被 449 行的 8px 16px 顶掉 —— 想让它变成方块就得在这里写死尺寸。 */
+    .side-acts .theme-btn, .side-acts .btn-ico {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 28px; padding: 0; border-radius: 8px; }
+    .side-acts .theme-btn { border: 1px solid var(--line); background: transparent;
+      color: var(--muted); }
+    .side-acts .theme-btn:hover { color: var(--fg); background: var(--panel-2); }
+    .side-acts .btn-ico { border: 1px solid var(--line); background: transparent;
+      color: var(--muted); box-shadow: none; }
+    .side-acts .btn-ico:hover { color: var(--fg); border-color: var(--accent);
+      background: var(--panel-2); }
+    .side-acts .ia-label { display: none; }
+    /* 窄屏时侧栏本身会收起，这两枚按钮仍按图标处理即可，不需要还原文字 */
+    .side-acts .btn-ico svg { width: 15px; height: 15px; }
+    .side-acts .theme-btn svg { width: 15px; height: 15px; }
+    .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+      gap: 10px; padding: 10px 26px; border-bottom: 1px solid var(--line);
+      background: var(--bg);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .topbar .spacer { flex: 1; }
+    .crumb { display: flex; align-items: center; gap: 7px; font-size: 14.5px;
+      color: var(--faint); min-width: 0; }
+    .crumb a { color: var(--muted); }
+    .crumb .sep { opacity: .5; }
+    .crumb .cur { color: var(--fg); overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; }
+    .side-btn { display: none; }
+    .top-user { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 4px;
+      border: 1px solid var(--line); border-radius: 999px; color: var(--fg);
+      font-size: 13.5px; max-width: 210px; }
+    .top-user:hover { background: var(--panel-2); text-decoration: none; }
+    .top-user .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ===== 顶栏通知 =====
+       铃铛 + 红点 + 下拉。下拉用绝对定位挂在 .nt 上，窄屏改成贴边固定宽，
+       否则右侧会被视口裁掉。 */
+    .nt { position: relative; display: inline-flex; }
+    .nt-btn { position: relative; }
+    .nt-dot { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px;
+      padding: 0 4px; border-radius: 999px; background: var(--danger-strong, #c0392b);
+      color: #fff; font-size: 10.5px; font-weight: 600; line-height: 16px; text-align: center;
+      font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--bg); }
+    .nt-pop { position: absolute; top: calc(100% + 8px); right: 0; width: 344px;
+      max-height: 420px; display: flex; flex-direction: column;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 14px 40px rgba(0,0,0,.2); z-index: 40; overflow: hidden; }
+    /* ★ 关键：上面那条 display:flex 会压掉 [hidden] 自带的 display:none
+       （类选择器比属性选择器优先级高），结果面板从页面加载起就一直摊开着——
+       位置没算过（跑到屏幕外）、数据也没拉过（永远「加载中…」）。
+       必须显式让 [hidden] 赢。 */
+    .nt-pop[hidden] { display: none; }
+    /* 面板以铃铛为中心对齐，而不是 right:0。
+       right:0 的隐含前提是「铃铛就是行尾元素」，可它右边其实还有头像，
+       于是面板整体右移出视口（早先用 right:-140px 硬补，一换布局就废）：
+       小组空间顶栏的右侧元素顺序不一样，同一套偏移直接跑到屏幕外。
+       改成按铃铛中心对齐，右边有多少东西都不影响。
+       max-width 兜住窄屏：面板 344px 固定在窄视口里居中会两边出界，
+       留 12px 余量、必要时才收缩。 */
+    @media (min-width: 641px) {
+      .nt-pop { right: auto; left: 50%; transform: translateX(-50%);
+        width: 344px; max-width: calc(100vw - 24px); }
+    }
+    .nt-head { display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line);
+      font-size: 13.5px; font-weight: 600; }
+    .nt-head-acts { display: flex; align-items: center; gap: 2px; }
+    .nt-mark, .nt-mode { border: 0; background: none; padding: 2px 6px; border-radius: 6px;
+      color: var(--muted); font-family: inherit; font-size: 12.5px; cursor: pointer; }
+    .nt-mark:hover, .nt-mode:hover { color: var(--accent); background: var(--panel-2); }
+    .nt-mark[disabled] { color: var(--faint); cursor: default; background: none; }
+    /* 进入「查看已读」后按钮变成选中态，不然分不清现在看的是哪一种 */
+    .nt-mode.on { color: var(--accent); background: var(--accent-soft); }
+    .nt-list { flex: 1 1 auto; overflow-y: auto; }
+    .nt-item { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 9px;
+      padding: 9px 12px; border-bottom: 1px solid var(--line); color: inherit;
+      text-decoration: none; }
+    .nt-item:last-child { border-bottom: 0; }
+    .nt-item:hover { background: var(--panel-2); text-decoration: none; }
+    /* 整条通知可点，跳的那一下得让人知道点得动：键盘 Tab 聚焦也要看得见。
+       （.nt-item 是 <a>，默认有 outline；这里是把它限定在本面板内，别被
+       全局的 outline:none 抹掉。） */
+    .nt-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px;
+      background: var(--panel-2); }
+    .nt-ico { width: 26px; height: 26px; border-radius: 8px; display: grid;
+      place-items: center; background: var(--accent-soft); color: var(--accent);
+      flex: 0 0 auto; }
+    .nt-ico .ico { width: 14px; height: 14px; }
+    .nt-item.chat .nt-ico { background: color-mix(in srgb, #2f9e6e 14%, transparent);
+      color: #2f9e6e; }
+    .nt-main { min-width: 0; }
+    .nt-t { font-size: 13px; line-height: 1.45; color: var(--fg);
+      overflow-wrap: anywhere; }
+    .nt-t b { font-weight: 600; }
+    .nt-t .nt-vault { color: var(--accent); }
+    .nt-sub { margin-top: 2px; font-size: 12px; color: var(--faint); line-height: 1.5;
+      overflow-wrap: anywhere; }
+    .nt-sub .mono { font-size: 11.5px; }
+    .nt-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px;
+      font-size: 11.5px; color: var(--faint); }
+    .nt-badge { padding: 1px 6px; border-radius: 999px; font-size: 10.5px;
+      background: var(--accent-soft); color: var(--accent); }
+    .nt-empty { padding: 26px 12px; text-align: center; font-size: 12.5px;
+      color: var(--faint); line-height: 1.7; }
+    /* 空态下面那句「读过的不在这个列表里」：要能看出这是提示而不是正文 */
+    .nt-empty-tip { margin-top: 6px; font-size: 11.5px; opacity: .85; }
+    .nt-foot { padding: 7px 12px; border-top: 1px solid var(--line);
+      font-size: 11.5px; color: var(--faint); text-align: center;
+      display: flex; flex-direction: column; gap: 5px; align-items: center; }
+    /* 翻页按钮：底部一条，只在「查看已读」且还有更早的时候出现 */
+    .nt-more { border: 1px solid var(--line); background: var(--panel-2);
+      color: var(--muted); font-family: inherit; font-size: 12px; cursor: pointer;
+      padding: 3px 12px; border-radius: 7px; }
+    .nt-more:hover { color: var(--fg); border-color: var(--accent); }
+    /* ★ 坑：写成 display:none 仍然会留一条 1px 的残影（截图里能看到半截按钮），
+       因为 .nt-foot 是 flex 容器，隐藏元素在布局里被压成一条线还是参与排版。
+       这里同时把 height / padding / margin 归零，保证它真的一点不占。 */
+    .nt-more[hidden] { display: none; height: 0; padding: 0; margin: 0; border: 0; }
+    /* 窄屏：面板贴在铃铛正下方，宽度自适应视口。
+       原先这里是 position:fixed + 写死 top:56px —— 那个 56px 是照主站顶栏量的，
+       小组空间顶栏更高（品牌两行 + tab 行），面板会压住顶栏上半截。
+       改成 absolute 挂在 .nt 上：顶栏多高都不用管，也不会被裁（两套顶栏都没有
+       overflow）。水平位置由 JS 在打开时算（见 setPopPos），不在这里猜。 */
+    @media (max-width: 640px) {
+      .nt-pop { position: absolute; top: calc(100% + 8px); left: auto; right: 0;
+        transform: none; width: min(344px, calc(100vw - 24px)); max-height: 66vh; }
+    }
+    body.sided main { max-width: 1140px; margin: 0 auto; padding: 22px 26px 64px; }
+    /* ===== 小组独立空间（solo）：不渲染侧栏与顶栏，内容区全宽交给 team_space_base 自管 ===== */
+    body.solo main { max-width: none; margin: 0; padding: 0; }
+    body.solo .app-body { min-height: 100vh; }
+    @media (max-width: 980px) {
+      body.sided .app { grid-template-columns: minmax(0, 1fr); }
+      .side { position: fixed; left: 0; top: 0; width: 252px; transform: translateX(-103%);
+        transition: transform .22s cubic-bezier(.22,.8,.24,1);
+        box-shadow: 0 22px 50px rgba(0,0,0,.42); }
+      body.side-open .side { transform: none; }
+      body.side-open::after { content: ""; position: fixed; inset: 0; z-index: 25;
+        background: rgba(0,0,0,.44); }
+      .side-btn { display: inline-flex; }
+      .topbar { padding: 10px 14px; }
+      body.sided main { padding: 18px 16px 56px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .side, .side-link { transition: none !important; }
+    }
+</style>
+</head>
+<body class="{% if solo %}solo{% elif user.is_authenticated %}sided{% endif %}">
+{# 图标 sprite：全部手写 SVG，跟随 currentColor，亮/暗主题自动适配 #}
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 24 24">
+    <path d="M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Z"/><path d="m3 7.5 9 4.5 9-4.5"/><path d="M12 12v9"/>
+  </symbol>
+  <symbol id="i-vault" viewBox="0 0 24 24">
+    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zm0 9 8-4.5M12 12v9m0-9L4 7.5"/>
+  </symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24">
+    <circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24">
+    <circle cx="8" cy="15.5" r="3.6"/><path d="m10.8 13 8.2-8.2M16.6 7.2l2 2M14.2 9.6l2 2"/>
+  </symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24">
+    <path d="M12 3l7.2 2.8v5.8c0 4.4-3 7.6-7.2 9-4.2-1.4-7.2-4.6-7.2-9V5.8L12 3Z"/>
+    <path d="m8.8 12 2.2 2.2 4.2-4.2"/>
+  </symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M12 3v2.2M12 18.8V21M4.2 7.5l1.9 1.1M17.9 15.4l1.9 1.1M4.2 16.5l1.9-1.1M17.9 8.6l1.9-1.1"/>
+  </symbol>
+  <symbol id="i-out" viewBox="0 0 24 24">
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="m10 16-4-4 4-4"/><path d="M6 12h9"/>
+  </symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24">
+    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.2l2 2h7.8a2 2 0 0 1 2 2v7.9a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V7.5Z"/>
+  </symbol>
+  <symbol id="i-note" viewBox="0 0 24 24">
+    <path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5v-17Z"/><path d="M13.5 3.5V8h4.5"/><path d="M9 12.5h6M9 16h4"/>
+  </symbol>
+  <symbol id="i-tree" viewBox="0 0 24 24">
+    <path d="M5 5.5h5M5 5.5v13M5 12h5M5 18.5h5"/><path d="M10 5.5v13"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3.1 1.9"/>
+  </symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24">
+    <path d="M3.8 8.5h3l1.7-2h7l1.7 2h3v10.2h-16.4Z"/><circle cx="12" cy="13.2" r="3.2"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24">
+    <path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="m6.5 7 .9 12.2h9.2L17.5 7"/>
+    <path d="M10.5 10.8v5M13.5 10.8v5"/>
+  </symbol>
+  <symbol id="i-users" viewBox="0 0 24 24">
+    <circle cx="9.2" cy="8.4" r="3.2"/><path d="M3.5 19.5c0-3.3 2.6-5.2 5.7-5.2s5.7 1.9 5.7 5.2"/>
+    <path d="M16.2 5.6a3 3 0 0 1 0 5.6M17.6 14.8c2.1.5 3.4 2.2 3.4 4.7"/>
+  </symbol>
+  <symbol id="i-list" viewBox="0 0 24 24">
+    <path d="M8.5 6h11M8.5 12h11M8.5 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>
+  </symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24">
+    <path d="M9 3.5v5M15 3.5v5"/><path d="M6.2 8.5h11.6v3.2a5.8 5.8 0 0 1-11.6 0V8.5Z"/>
+    <path d="M12 17.5v3"/>
+  </symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24">
+    <path d="M4 17.5a8 8 0 1 1 16 0"/><path d="m12 13.5 3.6-3.6"/><circle cx="12" cy="14" r="1.4"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.4 4.4"/>
+  </symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5v6h-6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24">
+    <path d="M12 4v10"/><path d="m8 11 4 4 4-4"/><path d="M5 19.5h14"/>
+  </symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24">
+    <path d="M4 5v5.2h5.2"/><path d="M4.6 10.2A8 8 0 1 1 12 20a8 8 0 0 1-6.3-3.1"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4.2 4.2L19 6.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24">
+    <path d="M12 4.2 21 20H3Z"/><path d="M12 10v4.2M12 17h.01"/>
+  </symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24">
+    <rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M3.5 10.5h17"/>
+  </symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24">
+    <path d="M2.5 12S6 6.2 12 6.2 21.5 12 21.5 12 18 17.8 12 17.8 2.5 12 2.5 12Z"/>
+    <circle cx="12" cy="12" r="2.9"/>
+  </symbol>
+  <symbol id="i-share" viewBox="0 0 24 24">
+    <circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/>
+    <path d="m8.4 10.8 7.2-3.6M8.4 13.2l7.2 3.6"/>
+  </symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24">
+    <path d="m12 3.2 8.5 4.4L12 12 3.5 7.6 12 3.2Z"/><path d="m3.5 12.4 8.5 4.4 8.5-4.4"/>
+    <path d="m3.5 16.8 8.5 4.4 8.5-4.4"/>
+  </symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24">
+    <path d="M20.5 11.6c0 4-3.8 7.2-8.5 7.2a9.9 9.9 0 0 1-2.6-.34L4.4 20.5l1.1-3.6a6.8 6.8 0 0 1-2-4.3c0-4 3.8-7.2 8.5-7.2s8.5 3.2 8.5 7.2Z"/>
+    <path d="M8.8 11.4h.01M12 11.4h.01M15.2 11.4h.01"/>
+  </symbol>
+  <symbol id="i-send" viewBox="0 0 24 24">
+    <path d="M20.8 3.6 3.4 10.4l6.6 2.6 2.6 6.6 8.2-16Z"/><path d="m10 13 4.2-4.2"/>
+  </symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24">
+    <rect x="9" y="3" width="6" height="11" rx="3"/>
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3M8.8 21h6.4"/>
+  </symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24">
+    <path d="M18 9a6 6 0 1 0-12 0c0 5-2 6.2-2 6.2h16S18 14 18 9Z"/>
+    <path d="M10.3 19.2a2 2 0 0 0 3.4 0"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24">
+    <path d="M12 15V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+  </symbol>
+</svg>
+{# 未登录（登录页、邀请加入页等）不渲染侧栏，避免露出无权限的入口；小组独立空间（solo）自带骨架，也不要 #}
+<div class="app">
+{% if user.is_authenticated and not solo %}
+<aside class="side" id="side">
+  <a class="side-brand" href="{% url 'vaults:dashboard' %}"><svg class="ico brand" aria-hidden="true"><use href="#i-logo"/></svg><span class="brand-text">Obsidian 同步服务</span></a>
+  {% with u=request.resolver_match.url_name %}
+  <a class="side-link {% if u == 'dashboard' or u == 'vault_new' or u == 'vault_detail' or u == 'vault_edit' or u == 'vault_delete' or u == 'notes' or u == 'note_view' or u == 'note_edit' or u == 'folder_new' or u == 'snapshots' or u == 'snapshot_detail' or u == 'members' or u == 'member_grants' or u == 'trash' or u == 'revisions' or u == 'logs' or u == 'guide' %}active{% endif %}" href="{% url 'vaults:dashboard' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-vault"/></svg><span>仓库</span></a>
+  <a class="side-link {% if u == 'teams' or u|slice:":5" == "team_" %}active{% endif %}" href="{% url 'vaults:teams' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-users"/></svg><span>小组空间</span></a>
+  <a class="side-link {% if u == 'guide_all' %}active{% endif %}" href="{% url 'vaults:guide_all' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-plug"/></svg><span>接入教程</span></a>
+  <a class="side-link {% if u == 'plugin_install' %}active{% endif %}" href="{% url 'vaults:plugin_install' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>插件安装</span></a>
+  <div class="side-group">账号</div>
+  <a class="side-link {% if u == 'profile' or u == 'password' %}active{% endif %}" href="{% url 'vaults:profile' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>账号设置</span></a>
+  {% if user.is_superuser %}
+  <div class="side-group">管理</div>
+  <a class="side-link {% if u == 'user_admin' or u == 'user_create' or u == 'snapshot_admin' or u == 'trash_admin' or u == 'site_settings' or u == 'archive_center' or u == 'archive_adopt' %}active{% endif %}" href="{% url 'vaults:user_admin' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg><span>管理中心</span></a>
+  <a class="side-link {% if request.resolver_match.view_name == 'admin:index' %}active{% endif %}" href="{% url 'admin:index' %}">
+    <svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg><span>数据后台</span></a>
+  {% endif %}
+  {% endwith %}
+  <div class="side-foot">
+    <a class="side-user" href="{% url 'vaults:profile' %}" title="个人信息">
+      {% with a=user.profile %}
+      <span class="side-avatar">{% if a.avatar_url %}<img src="{{ a.avatar_url }}" alt="{{ a.display_name|default:user.username }}">{% else %}{{ a.initial|default:user.username|slice:":1"|upper }}{% endif %}</span>
+      <span class="nm">{{ a.display_name|default:user.username }}</span>
+      {% endwith %}
+    </a>
+    <div class="side-acts">
+      <button class="theme-btn icon-btn" id="theme-toggle" type="button"
+              title="切换亮色 / 暗色" aria-label="切换亮色 / 暗色">
+        <svg class="ico sm" aria-hidden="true"><use id="theme-ico" href="#i-sun"/></svg>
+        <span id="theme-label" class="ia-label">亮色</span>
+      </button>
+      <form method="post" action="{% url 'vaults:logout' %}">
+        {% csrf_token %}<button class="ghost sm btn-ico icon-btn" type="submit"
+                                title="退出登录" aria-label="退出登录"><svg class="ico sm" aria-hidden="true"><use href="#i-out"/></svg><span class="ia-label">退出</span></button>
+      </form>
+    </div>
+  </div>
+</aside>
+{% endif %}
+<div class="app-body">
+{% if user.is_authenticated and not solo %}
+<header class="topbar">
+  <button class="icon-btn side-btn" id="side-toggle" type="button" aria-label="展开导航">
+    <svg class="ico sm" aria-hidden="true"><use href="#i-menu"/></svg>
+  </button>
+  <span class="crumb">
+    <a href="{% url 'vaults:dashboard' %}">控制台</a>
+    <span class="sep">/</span>
+    <span class="cur">{% block crumb %}总览{% endblock %}</span>
+  </span>
+  <span class="spacer"></span>
+  {% include "vaults/_notification_bell.html" %}
+  {% with a=user.profile %}
+  <a class="top-user" href="{% url 'vaults:profile' %}" title="账号设置">
+    <span class="side-avatar">{% if a.avatar_url %}<img src="{{ a.avatar_url }}" alt="{{ a.display_name|default:user.username }}">{% else %}{{ a.initial|default:user.username|slice:":1"|upper }}{% endif %}</span>
+    <span class="nm">{{ a.display_name|default:user.username }}</span>
+  </a>
+  {% endwith %}
+</header>
+{% endif %}
+<main>
+  {% for m in messages %}<div class="msg {{ m.tags }}" role="status"><span class="msg-t">{{ m }}</span><button type="button" class="msg-x" aria-label="关闭提示" title="关闭">×</button></div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</div>
+</div>
+<script>
+  /* 顶部提示条：一律 10 秒后自动收起（含 success/info/error/warning）；鼠标停留或键盘聚焦时暂停计时；点 × 立即关。 */
+  (function () {
+    var LIFE = 10000;
+    Array.prototype.forEach.call(document.querySelectorAll(".msg"), function (el) {
+      var timer = null, gone = false;
+      function dismiss() {
+        if (gone) return;
+        gone = true;
+        clearTimeout(timer);
+        el.classList.add("dismissed");
+        setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 320);
+      }
+      function arm() {
+        clearTimeout(timer);
+        timer = setTimeout(dismiss, LIFE);
+      }
+      var x = el.querySelector(".msg-x");
+      if (x) x.addEventListener("click", dismiss);
+      el.addEventListener("mouseenter", function () { clearTimeout(timer); });
+      el.addEventListener("mouseleave", arm);
+      el.addEventListener("focusin", function () { clearTimeout(timer); });
+      el.addEventListener("focusout", arm);
+      arm();
+    });
+  })();
+</script>
+<script>
+  /* ---------------------------------------------------------------- 顶栏通知
+     数据全部从 /notifications/ 拉，模板里不算未读数（顶栏每页都渲染）。
+     页面加载后静默拉一次**计数**（?peek=1，不含明细）把红点亮起来；
+     用户真点开下拉才拉明细，之后面板开着时 20 秒刷新一次，只在页面可见时轮询。 */
+  (function () {
+    var box = document.getElementById("nt");
+    if (!box) return;
+    var btn = document.getElementById("nt-btn");
+    var pop = document.getElementById("nt-pop");
+    var list = document.getElementById("nt-list");
+    var dot = document.getElementById("nt-dot");
+    var mark = document.getElementById("nt-mark");
+    var modeBtn = document.getElementById("nt-mode");
+    var moreBtn = document.getElementById("nt-more");
+    var foot = document.getElementById("nt-count");
+    var url = box.getAttribute("data-url");
+    var seenUrl = box.getAttribute("data-seen-url");
+    var loaded = false, busy = false, timer = null;
+
+    /* 看的是「未读」还是「全部」（含已读）。点「全部已读」之后未读就空了，
+       但事件本身还在，切到这里能翻回去 —— 这就是用户要的「已读的我也想看」。
+       cursor 是当前页最早一条的时间，点「继续往前翻」时带上它。 */
+    var mode = "unread";
+    var cursor = null;
+    var more = false;
+
+    /* 与 notify_views.notifications 的 peek 一一对应。
+    /* 只更新红点，不动下拉里的内容。
+       加载时用（面板还关着，列表里是「加载中…」的占位符，别去碰），
+       以及下拉开着时的轮询也走这条：轮询只为让红点数字别停在旧值，
+       每次都重建整份列表会让人正在读的文字跳动、滚动位置跳回顶部。 */
+    function paintDot(data) {
+      var n = data.total || 0;
+      dot.hidden = n <= 0;
+      dot.textContent = n > 99 ? "99+" : String(n);
+      mark.disabled = n <= 0;
+      /* 切到「全部」时底部不能再写「共 N 条未读」—— 那会让人以为列表里
+         每一条都是未读的。这时只报未读数、不报列表长度。 */
+      if (mode === "all") {
+        foot.textContent = n > 0 ? ("另有 " + n + " 条未读") : "没有未读通知";
+      } else {
+        foot.textContent = n > 0 ? ("共 " + n + " 条未读") : "没有未读通知";
+      }
+    }
+
+    function csrf() {
+      var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+      return m ? decodeURIComponent(m[1]) : "";
+    }
+    /* 全部用 textContent 建节点，不拼 innerHTML —— 文件名和聊天内容都是用户输入 */
+    function el(tag, cls, txt) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (txt != null) n.textContent = txt;
+      return n;
+    }
+    function icon(id) {
+      var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      s.setAttribute("class", "ico");
+      s.setAttribute("aria-hidden", "true");
+      var u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      u.setAttribute("href", "#" + id);
+      s.appendChild(u);
+      return s;
+    }
+
+    function renderItem(it) {
+      var a = document.createElement("a");
+      a.className = "nt-item " + it.kind;
+      /* 后端算好落点：文件类到那篇文件（小组空间走工作台 ?v=&p=，个人仓库走主站笔记页），
+         聊天类到那条消息。原来这里一律拼 /v/<slug>/，点「Levi 上传了 5 个文件」
+         只会落到仓库概览——还得自己再翻一遍才找得到他传的是什么。
+         后端没给 url（仓库没了 / 路径没了）才退回概览，至少不是死链。 */
+      a.href = it.url || ("/v/" + encodeURIComponent(it.vault_slug) +
+        (it.kind === "chat" ? "/chat/" : "/"));
+      if (it.url) a.title = "点开看具体内容";
+
+      var box2 = el("span", "nt-ico");
+      box2.appendChild(icon(it.kind === "chat" ? "i-chat" : "i-upload"));
+      a.appendChild(box2);
+
+      var main = el("div", "nt-main");
+      var t = el("div", "nt-t");
+      var b1 = el("b", null, it.user);
+      t.appendChild(b1);
+      if (it.kind === "chat") {
+        t.appendChild(document.createTextNode(" 在 "));
+        t.appendChild(el("span", "nt-vault", it.vault));
+        t.appendChild(document.createTextNode(" 聊天室发了消息"));
+        main.appendChild(t);
+        var sub = el("div", "nt-sub", it.body || "");
+        main.appendChild(sub);
+      } else {
+        t.appendChild(document.createTextNode(" 在 "));
+        t.appendChild(el("span", "nt-vault", it.vault));
+        if (it.count > 1) {
+          t.appendChild(document.createTextNode(" 上传了 " + it.count + " 个文件"));
+        } else {
+          t.appendChild(document.createTextNode(" 上传了文件"));
+        }
+        main.appendChild(t);
+        var names = (it.paths || []).join("、");
+        /* 后端只回前 3 条路径；more 是「还剩几个没列」。总数 = 列出的 + 剩下的，
+           文案要写「等共 N 个文件」，不然「A、B、C 等 5 个」会被读成 8 个。 */
+        if (it.more) names += " 等共 " + (it.more + (it.paths || []).length) + " 个文件";
+        var s2 = el("div", "nt-sub");
+        var mono = el("span", "mono", names);
+        s2.appendChild(mono);
+        if (it.size) s2.appendChild(document.createTextNode(" · " + it.size));
+        main.appendChild(s2);
+      }
+      var meta = el("div", "nt-meta");
+      meta.appendChild(el("span", null, it.time || ""));
+      /* 只有未读模式才挂「N 条未读」徽章。
+         切到「查看已读」时列表里大半是读过的，再挂徽章会自相矛盾 ——
+         用户看到的是「3 条未读」，可这条明明早就读过了。 */
+      if (mode === "unread" && it.kind === "chat" && it.unread > 1) {
+        meta.appendChild(el("span", "nt-badge", it.unread + " 条未读"));
+      }
+      main.appendChild(meta);
+      a.appendChild(main);
+      return a;
+    }
+
+    /* append=true 是「继续往前翻」：把新一页接在下面，不清空。
+       翻到某一条时列表会突然整块重建的话，滚动位置会跳回顶部，
+       人就分不清自己刚才看到哪了 —— 接在下面才对。 */
+    function paint(data, append) {
+      var n = data.total || 0;
+      paintDot(data);
+      more = !!data.more;
+      if (append && data.cursor) cursor = data.cursor;
+      else cursor = data.cursor || null;
+
+      if (!append) list.textContent = "";
+      if (!data.items || !data.items.length) {
+        // 翻到底了：append 情况下不该塞一条「还没有新动静」，那会读成「一条都没有」
+        if (append) {
+          moreBtn.hidden = true;
+          moreBtn.textContent = "没有更早的了";
+          return;
+        }
+        var e = el("div", "nt-empty");
+        if (mode === "all") {
+          e.textContent = "还没有任何通知记录。";
+        } else {
+          e.textContent = n > 0 ? "未读有 " + n + " 条，但明细加载失败，稍后再试。"
+                                : "还没有新动静。有人上传文件或在聊天室发言，会出现在这里。";
+          if (n <= 0) {
+            var tip = el("div", "nt-empty-tip");
+            tip.textContent = "读过的不在这个列表里，点右上角「查看已读」可以翻回去。";
+            e.appendChild(tip);
+          }
+        }
+        list.appendChild(e);
+        moreBtn.hidden = true;
+        return;
+      }
+      data.items.forEach(function (it) { list.appendChild(renderItem(it)); });
+      /* 只有已读模式才给翻页入口：未读列表本来就是「有就都在这一屏」，翻页无意义。
+         ★ 按钮文案每次都要重设：点「继续往前翻」时它被改成「加载中…」，
+         到底之后如果只把它藏起来，下次切回已读模式又露出来还是「加载中…」。 */
+      if (mode !== "all") {
+        moreBtn.hidden = true;
+      } else if (more) {
+        moreBtn.hidden = false;
+        moreBtn.textContent = "继续往前翻";
+      } else {
+        moreBtn.hidden = true;
+        moreBtn.textContent = "继续往前翻";
+      }
+    }
+
+    function fail() {
+      /* 加载时的静默探测失败就安静着：不把红点变成「错误」，
+         也别动下拉（面板都没开，往里写「加载失败」没意义）——
+         网络恢复后轮询会自己补上。用户点开下拉时才需要明确的失败提示。 */
+      if (pop.hidden) return;
+      list.textContent = "";
+      var e = el("div", "nt-empty", "通知加载失败，检查网络后重试。");
+      list.appendChild(e);
+      // 底部别留「—」：那是「还没加载过」的占位符，失败时留着会让人以为在等
+      foot.textContent = "加载失败";
+    }
+
+    /* fetch 必须带超时。
+       不加超时的话，请求一旦卡住（服务刚好重启、网络抖动、CF 掐连接）
+       就永远停在「加载中…」，用户看到的是一个转不动的空面板——
+       比明确报错还糟，因为不知道是该等还是该刷新。 */
+    function load(peek) {
+      if (busy) return;
+      busy = true;
+      var ctl = window.AbortController ? new AbortController() : null;
+      var killer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+      var append = !!load._append;
+      load._append = false;
+      function done() { busy = false; if (killer) clearTimeout(killer); }
+      /* peek=1：只要计数。页面加载时用它点亮红点 —— 为了一个数字去跑明细查询
+         （上传事件分组 + 聊天消息聚合）不划算，用户多半根本不会点开下拉。
+         拼 URL 而不是硬编码 "?peek=1"：data-url 将来带上别的查询参数也不能拼坏。 */
+      var target = peek ? (url + (url.indexOf("?") >= 0 ? "&" : "?") + "peek=1") : url;
+      /* 已读模式下把模式与游标带上。游标只在「继续往前翻」时有值，
+         第一次切过来为空，后端就从最新的一页开始给。 */
+      if (!peek) {
+        var q = "mode=" + mode;
+        if (mode === "all" && cursor) q += "&before=" + encodeURIComponent(cursor);
+        target += (target.indexOf("?") >= 0 ? "&" : "?") + q;
+      }
+      fetch(target, {
+        credentials: "same-origin",
+        headers: { "Accept": "application/json" },
+        signal: ctl ? ctl.signal : undefined,
+      })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          if (peek) paintDot(d);
+          else { loaded = true; paint(d, append); }
+        })
+        .catch(fail)
+        .then(done, done);
+    }
+
+    /* 宽屏面板以铃铛为中心（CSS 已经写好）；窄屏铃铛本身可能贴着屏幕右侧，
+       居中会让面板左半边出界，所以这里按实际几何关系把面板右缘拉到视口内。
+       只在窄屏动，宽屏保留 CSS 的居中方案。 */
+    function setPopPos() {
+      pop.style.left = "";
+      pop.style.right = "";
+      if (window.innerWidth > 640) return;
+      var box = btn.getBoundingClientRect();
+      // 面板右缘距 .nt 右缘的距离：把面板从铃铛右缘推到「视口右边留 8px」处
+      var gapToViewportRight = window.innerWidth - box.right;
+      pop.style.right = (8 - gapToViewportRight) + "px";
+    }
+
+    function open() {
+      pop.hidden = false;
+      setPopPos();
+      btn.setAttribute("aria-expanded", "true");
+      if (!loaded) list.textContent = "", list.appendChild(el("div", "nt-empty", "加载中…"));
+      load(false);
+      clearInterval(timer);
+      timer = setInterval(function () {
+        if (document.visibilityState === "visible" && pop.hidden === false) load(false);
+      }, 20000);
+    }
+    function close() {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      clearInterval(timer);
+      timer = null;
+    }
+
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (pop.hidden) open(); else close();
+    });
+    document.addEventListener("click", function (e) {
+      if (!pop.hidden && !box.contains(e.target)) close();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !pop.hidden) { close(); btn.focus(); }
+    });
+
+    mark.addEventListener("click", function () {
+      if (mark.disabled) return;
+      fetch(seenUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRFToken": csrf(),
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: ""
+      }).then(function () {
+        dot.hidden = true;
+        dot.textContent = "";
+        mark.disabled = true;
+        foot.textContent = "没有未读通知";
+        list.textContent = "";
+        var e = el("div", "nt-empty", "都读过了。有新动静会再出现。");
+        var tip = el("div", "nt-empty-tip");
+        tip.textContent = "想回头看刚才那些，点右上角「查看已读」。";
+        e.appendChild(tip);
+        list.appendChild(e);
+        // 清完未读，游标也回到最新：这时候翻已读应该从最新的往回看
+        cursor = null;
+        more = false;
+        moreBtn.hidden = true;
+        // 已经切到「全部」的话，直接把列表换成历史，别让人再点一次
+        if (mode === "all") load(false);
+      }).catch(function () {
+        foot.textContent = "标记失败，稍后再试";
+      });
+    });
+
+    /* ------------------------------------------------- 只看未读 / 查看已读
+       点一下切一次，不并排放两个 tab：面板只有 344px 宽，头部还挤着「全部已读」。
+       切到「全部」时清掉游标，从最新的一页开始翻。 */
+    if (modeBtn) {
+      modeBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        mode = mode === "all" ? "unread" : "all";
+        cursor = null;
+        moreBtn.hidden = true;
+        var on = mode === "all";
+        modeBtn.textContent = on ? "只看未读" : "查看已读";
+        modeBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        modeBtn.classList.toggle("on", on);
+        // 切换后立即重拉：不重拉的话列表还停在刚才那批，按钮名字却变了，会自相矛盾
+        list.textContent = "";
+        list.appendChild(el("div", "nt-empty", "加载中…"));
+        load(false);
+      });
+    }
+
+    if (moreBtn) {
+      moreBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (busy || !cursor) return;
+        moreBtn.textContent = "加载中…";
+        load._append = true;
+        load(false);
+      });
+    }
+
+    /* ------------------------------------------------------------ 红点常亮
+       用户反馈：「我刚刚打开的时候，通知其实有消息，当时没有红点提示」。
+       原实现只在点开铃铛时才拉数据 —— 而红点的全部意义就是「你不用点、
+       一眼就看出来有东西」。所以页面加载后必须自己探一次（peek 只要计数）。
+
+       放在 load 事件上而不是脚本执行处：脚本在 body 末尾，但同步执行会占住
+       首屏渲染；meta 数据晚 200ms 亮没有人会注意到，卡住首屏才会。 */
+    if (document.readyState === "complete") startProbe();
+    else window.addEventListener("load", startProbe);
+
+    function startProbe() {
+      load(true);
+      /* 静默轮询：一直让红点反映真实未读数，不只是下拉开着的时候。
+         5 分钟一次 —— 通知不是秒级需求，太频繁只是白打接口；
+         切回标签页时立刻补一次，人不在的时候攒下来的消息一回来就能看到。 */
+      setInterval(function () {
+        if (document.visibilityState === "visible" && pop.hidden) load(true);
+      }, 300000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && pop.hidden) load(true);
+      });
+    }
+  })();
+</script>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById("theme-toggle");
+    var labelEl = document.getElementById("theme-label");
+    var icoEl = document.getElementById("theme-ico");
+    function label() {
+      var light = root.getAttribute("data-theme") === "light";
+      // 文字在侧栏里是隐藏的（只有图标），所以真正对外可读的是 title / aria-label，
+      // 一并跟着状态改，否则读屏和悬停提示永远说「切换」却不说切到哪。
+      var next = light ? "切到暗色" : "切到亮色";
+      if (labelEl) labelEl.textContent = light ? "暗色" : "亮色";
+      if (icoEl) icoEl.setAttribute("href", light ? "#i-moon" : "#i-sun");
+      if (btn && btn.classList.contains("icon-btn")) {
+        btn.setAttribute("title", next);
+        btn.setAttribute("aria-label", next);
+      }
+    }
+    label();
+    // 未登录页面不渲染 header，主题按钮不存在，这里必须判空
+    // 管理下拉：点击外部或按 Esc 关闭
+    var menu = document.querySelector(".nav-menu");
+    if (menu) {
+      document.addEventListener("click", function (e) {
+        if (!menu.contains(e.target)) menu.removeAttribute("open");
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") menu.removeAttribute("open");
+      });
+    }
+    if (btn) btn.addEventListener("click", function () {
+      var next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("sync-theme", next); } catch (e) {}
+      label();
+    });
+
+  (function () {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return;
+    document.documentElement.classList.add("mo-anim");
+
+    /* 1) 入场：卡片 / 统计卡上浮淡入，同组依次延迟 */
+    var items = [].slice.call(document.querySelectorAll("main .card, main .stat"));
+    items.forEach(function (el) {
+      el.classList.add("mo-rv");
+      var sibs = el.parentNode ? [].slice.call(el.parentNode.children).filter(function (c) {
+        return c.classList.contains("mo-rv");
+      }) : [];
+      el.__moIdx = Math.max(0, sibs.indexOf(el));
+    });
+    function play(el) {
+      setTimeout(function () {
+        el.classList.add("mo-in");
+        var v = el.querySelector && el.querySelector(".v");
+        if (v && el.classList.contains("stat")) countUp(v);
+        setTimeout(function () { el.classList.remove("mo-rv"); el.classList.remove("mo-in"); }, 700);
+      }, Math.min(el.__moIdx || 0, 6) * 70);
+    }
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          if (e.isIntersecting) { play(e.target); io.unobserve(e.target); }
+        });
+      }, { threshold: 0, rootMargin: "0px 0px 10% 0px" });
+      items.forEach(function (el) { io.observe(el); });
+    } else {
+      items.forEach(play);
+    }
+
+    /* 2) 数字滚动递增 */
+    function countUp(el) {
+      if (el.__moDone) return;
+      el.__moDone = true;
+      var raw = el.textContent;
+      var m = raw.match(/^(\s*[^\d\-+]*)([\-+]?[\d,]*\.?\d+)([\s\S]*)$/);
+      if (!m) return;
+      var body = m[2], grouped = body.indexOf(",") > -1;
+      var num = parseFloat(body.replace(/,/g, ""));
+      if (!isFinite(num) || Math.abs(num) < 2) return;
+      var dec = (body.split(".")[1] || "").length, dur = 760, t0 = performance.now();
+      function fmt(n) {
+        var s = n.toFixed(dec);
+        if (grouped) {
+          var p = s.split(".");
+          p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+          s = p.join(".");
+        }
+        return s;
+      }
+      function step(now) {
+        var p = Math.min(1, (now - t0) / dur);
+        if (p >= 1) { el.textContent = raw; return; }
+        el.textContent = m[1] + fmt(num * (1 - Math.pow(1 - p, 3))) + m[3];
+        requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+    window.moCountUp = countUp;
+
+    /* 3) 卡片光斑跟随鼠标（rAF 节流） */
+    var pending = null, ticking = false;
+    document.addEventListener("pointermove", function (e) {
+      if (ticking) { pending = e; return; }
+      ticking = true;
+      pending = e;
+      requestAnimationFrame(function () {
+        ticking = false;
+        var ev = pending;
+        var t = ev.target;
+        var card = t && t.closest ? t.closest(".card, .stat") : null;
+        if (!card) return;
+        var r = card.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        card.style.setProperty("--mx", ((ev.clientX - r.left) / r.width * 100).toFixed(1) + "%");
+        card.style.setProperty("--my", ((ev.clientY - r.top) / r.height * 100).toFixed(1) + "%");
+      });
+    }, { passive: true });
+
+    /* 4) 按钮点击涟漪 */
+    document.addEventListener("pointerdown", function (e) {
+      var t = e.target;
+      var el = t && t.closest ? t.closest("button, a.btn-sm, .icon-btn, .theme-btn, .pager a, .tabs a") : null;
+      if (!el || el.disabled) return;
+      var r = el.getBoundingClientRect();
+      if (!r.width) return;
+      var d = Math.max(r.width, r.height);
+      var s = document.createElement("span");
+      s.className = "mo-ripple";
+      s.style.width = s.style.height = d + "px";
+      s.style.left = (e.clientX - r.left - d / 2) + "px";
+      s.style.top = (e.clientY - r.top - d / 2) + "px";
+      el.appendChild(s);
+      setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 640);
+    }, { passive: true });
+
+    /* 5) 顶部加载进度条 */
+    var bar = document.createElement("div");
+    bar.className = "mo-bar";
+    document.body.appendChild(bar);
+    setTimeout(function () { if (bar.parentNode) bar.parentNode.removeChild(bar); }, 1200);
+
+    /* 6) 导航滚动浮起阴影 */
+    var nav = document.querySelector(".nav");
+    if (nav) {
+      var onScroll = function () { nav.classList.toggle("mo-stuck", window.scrollY > 4); };
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+    }
+  })();
+  })();
+</script>
+<script>
+  /* 侧边导航：小屏抽屉开合 */
+  (function () {
+    var body = document.body;
+    var btn = document.getElementById("side-toggle");
+    var side = document.getElementById("side");
+    if (!btn || !side) return;
+    function close() { body.classList.remove("side-open"); }
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      body.classList.toggle("side-open");
+    });
+    document.addEventListener("click", function (e) {
+      if (!body.classList.contains("side-open")) return;
+      if (side.contains(e.target) && !e.target.closest("a.side-link")) return;
+      close();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") close();
+    });
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 980) { close(); return; }
+      // 视口变了，窄屏那套手算的位置就过期了，重新摆一次
+      if (!pop.hidden) setPopPos();
+    });
+  })();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
