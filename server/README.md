@@ -71,16 +71,29 @@ path("guide/install/", views.plugin_install, name="plugin_install"),
 ## 传文件到服务器的注意事项
 
 `goodsay-agent-terminal` 单条命令上限 8192 字符，而这个模板有 21KB。
-用 gzip + base64 压到 8KB 以内就能一次传完：
+gzip + base64 能压到 8.2KB —— **刚好超过上限**，所以必须分两块：
 
 ```bash
-B64=$(gzip -9 -c server/plugin_install.html | base64 | tr -d '\n')
-python3 goodsay-agent-terminal.py run good-say \
-  "printf '%s' '$B64' | base64 -d | gunzip > /tmp/x.html && md5sum /tmp/x.html"
+gzip -9 -c server/plugin_install.html | base64 | tr -d '\n' > /tmp/pi.b64
+python3 -c "
+s=open('/tmp/pi.b64').read()
+open('/tmp/pi_a.txt','w').write(s[:4100]); open('/tmp/pi_b.txt','w').write(s[4100:])"
 ```
 
-**别直接重定向到 `/opt/`** —— 会被安全策略拦（「重定向覆盖系统目录文件」）。
-先写 `/tmp/`，核对 md5，再 `cp` 过去。
+第一块用 `>`，第二块用 `>>`，然后一次解码 + 校验：
+
+```bash
+A=$(cat /tmp/pi_a.txt)
+python3 goodsay-agent-terminal.py run good-say "printf '%s' '$A' > /tmp/pi.b64"
+
+B=$(cat /tmp/pi_b.txt)
+python3 goodsay-agent-terminal.py run good-say \
+  "printf '%s' '$B' >> /tmp/pi.b64 && base64 -d /tmp/pi.b64 | gunzip > /tmp/plugin_install.html \
+   && md5sum /tmp/plugin_install.html"
+```
+
+md5 对上了再 `cp`。**别直接重定向到 `/opt/`** —— 会被安全策略拦
+（「重定向覆盖系统目录文件」）。先写 `/tmp/`，核对 md5，再 `cp` 过去。
 
 ## 改完重启
 
